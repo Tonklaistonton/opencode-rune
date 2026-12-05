@@ -8,6 +8,7 @@ pub mod console_link;
 pub mod experimental;
 pub mod extensions;
 pub mod general;
+pub mod instructions;
 pub mod models;
 pub mod models_title;
 pub mod notifications;
@@ -25,13 +26,13 @@ pub mod timeline;
 pub mod worktrees;
 
 use opencode_i18n::t;
+use opencode_ui::focus::FocusExt;
+use opencode_ui::palette::{Pal, kit};
 use opencode_ui::popup::{self, Menu, MenuButton as _, PopupHost};
+use opencode_ui::style::{UI, UI_MED};
 use rune::{El, Icon, Key, KeyEvent, TextEdit, TextStyle, Tx, col, el, icon, row, rule, text};
 use rune_kit::{Select, TextInput};
 use rune_theme_opencode::icons as ic;
-use opencode_ui::focus::FocusExt;
-use opencode_ui::palette::{Pal, kit};
-use opencode_ui::style::{UI, UI_MED};
 
 use crate::host::SettingsHost;
 
@@ -46,6 +47,8 @@ pub enum Page {
     /// Preferences (`general`).
     #[default]
     General,
+    /// "Instructions for OpenCode": persistent instructions kept in mind across every session.
+    Instructions,
     Appearance,
     Notifications,
     Shortcuts,
@@ -68,6 +71,7 @@ impl Page {
             Page::Projects => "projects",
             Page::Worktrees => "workspaces",
             Page::General => "general",
+            Page::Instructions => "instructions",
             Page::Appearance => "appearance",
             Page::Notifications => "notifications",
             Page::Shortcuts => "shortcuts",
@@ -89,6 +93,7 @@ impl Page {
             "projects" => Page::Projects,
             "workspaces" | "worktrees" => Page::Worktrees,
             "general" | "preferences" | "" => Page::General,
+            "instructions" => Page::Instructions,
             "appearance" => Page::Appearance,
             "notifications" => Page::Notifications,
             "shortcuts" | "keybinds" => Page::Shortcuts,
@@ -110,6 +115,7 @@ impl Page {
             Page::Projects => t!("settings.tab.projects"),
             Page::Worktrees => t!("settings.tab.workspaces"),
             Page::General => t!("settings.tab.preferences"),
+            Page::Instructions => "Instructions for OpenCode",
             Page::Appearance => t!("settings.general.section.appearance"),
             Page::Notifications => t!("settings.tab.notifications"),
             Page::Shortcuts => t!("settings.shortcuts.title"),
@@ -132,7 +138,15 @@ impl Page {
     /// It shows one server's settings (`serverTabs` and a project's pages): Settings' own server
     /// ([`servers::Scope`]), with the switcher, or the unavailable page while it can't load.
     pub fn per_server(&self) -> bool {
-        matches!(self, Page::Providers | Page::Models | Page::Extensions | Page::Projects | Page::Worktrees | Page::Project(..))
+        matches!(
+            self,
+            Page::Providers
+                | Page::Models
+                | Page::Extensions
+                | Page::Projects
+                | Page::Worktrees
+                | Page::Project(..)
+        )
     }
 
     /// Its rail icon (`pageIcons`).
@@ -144,6 +158,7 @@ impl Page {
             Page::Projects => &ic::FOLDER,
             Page::Worktrees => &ic::OUTLINE_WORKTREE,
             Page::General => &ic::SLIDERS,
+            Page::Instructions => &ic::SLIDERS,
             Page::Appearance => &ic::APPEARANCE,
             Page::Notifications => &ic::NOTIFICATIONS,
             Page::Shortcuts => &ic::KEYBOARD,
@@ -205,6 +220,8 @@ pub struct State {
     pub timeline: timeline::State,
     /// A project's own pages.
     pub project: project::State,
+    /// Editing buffer for Settings › Instructions for OpenCode (persisted string lives in `Settings::custom_instructions`).
+    custom_instructions_scratch: TextEdit,
     /// Fallback target so provider rename `on_edit` never panics if fired after close.
     scratch_account_rename: TextEdit,
     /// Fallback target so theme picker `on_edit` never panics if fired after close.
@@ -219,6 +236,7 @@ impl State {
         self.find.query.focused = false;
         self.fonts.blur();
         self.theme_picker.blur();
+        self.custom_instructions_scratch.focused = false;
         self.shortcuts.filter.focused = false;
         self.projects.filter.focused = false;
         self.project.name.focused = false;
@@ -226,12 +244,23 @@ impl State {
         self.project.rename.focused = false;
     }
 
+    pub fn custom_instructions_scratch(&self) -> &TextEdit {
+        &self.custom_instructions_scratch
+    }
+    pub fn custom_instructions_scratch_mut(&mut self) -> &mut TextEdit {
+        &mut self.custom_instructions_scratch
+    }
+
     pub(crate) fn account_rename_field_mut(&mut self) -> &mut TextEdit {
-        self.accounts.field_mut().unwrap_or(&mut self.scratch_account_rename)
+        self.accounts
+            .field_mut()
+            .unwrap_or(&mut self.scratch_account_rename)
     }
 
     pub(crate) fn theme_picker_query_mut(&mut self) -> &mut TextEdit {
-        self.theme_picker.query_mut().unwrap_or(&mut self.scratch_theme_query)
+        self.theme_picker
+            .query_mut()
+            .unwrap_or(&mut self.scratch_theme_query)
     }
 }
 
@@ -248,13 +277,23 @@ pub const LINE: TextStyle = TextStyle::new(13.0, 440.0).lh(24.0);
 /// Shows `page` (Desktop's `surface.select`): resets ephemeral page UI state and kicks off loads
 /// for pages that read from the server.
 pub fn show_page(host: &mut dyn SettingsHost, page: Page) {
-    let was_confirm = matches!(host.settings_pages().accounts, providers::Accounts::Confirm(_));
-    let _ = host.settings_pages_mut().accounts.step(providers::Event::Close);
+    let was_confirm = matches!(
+        host.settings_pages().accounts,
+        providers::Accounts::Confirm(_)
+    );
+    let _ = host
+        .settings_pages_mut()
+        .accounts
+        .step(providers::Event::Close);
     if was_confirm {
         host.on_overlay_closed(crate::PROVIDER_REMOVAL_OVERLAY_ID);
     }
     // Leaving the page stops a recording (`page.synced`); the row just saved keeps its +.
-    let _ = host.settings_pages_mut().shortcuts.capture.step(shortcuts::Event::Cancelled);
+    let _ = host
+        .settings_pages_mut()
+        .shortcuts
+        .capture
+        .step(shortcuts::Event::Cancelled);
     host.settings_pages_mut().blur_fields();
     let key = host.settings_pages().server.key.clone();
     if page.per_server() && host.is_server_listed(&key) {
@@ -268,6 +307,11 @@ pub fn show_page(host: &mut dyn SettingsHost, page: Page) {
         }
         Page::Extensions => {
             extensions::load(host);
+        }
+        Page::Instructions => {
+            let v = host.settings().custom_instructions.clone();
+            let scratch = host.settings_pages_mut().custom_instructions_scratch_mut();
+            *scratch = TextEdit::new(&v);
         }
         Page::Appearance => {
             let fields = appearance::Fields::from(host.settings());
@@ -329,9 +373,23 @@ pub fn header_with(p: &Pal, title: &str, description: &str, actions: Option<El>)
                 .gap(4.0)
                 .child(text(title.to_owned()).font(TITLE).color(p.text))
                 // `SettingsLayout` draws no description line for a page without one (a plugin's).
-                .children((!description.is_empty()).then(|| text(description.to_owned()).font(DESCRIPTION).color(p.muted).w_full().wrap())),
+                .children((!description.is_empty()).then(|| {
+                    text(description.to_owned())
+                        .font(DESCRIPTION)
+                        .color(p.muted)
+                        .w_full()
+                        .wrap()
+                })),
         )
-        .children(actions.map(|a| row().key("settings-tab-header-actions").h(20.0).gap(8.0).center_y().self_start().child(a)))
+        .children(actions.map(|a| {
+            row()
+                .key("settings-tab-header-actions")
+                .h(20.0)
+                .gap(8.0)
+                .center_y()
+                .self_start()
+                .child(a)
+        }))
 }
 
 /// [`header`] with an action centred on the title and description (`settings-tab-header--stacked`).
@@ -359,7 +417,13 @@ pub fn catalog(p: &Pal, key: &str, rows: Vec<El>) -> El {
 /// [`catalog`], its rules drawn by the card (`rules`) or by rows that hold their own.
 pub fn catalog_with(p: &Pal, key: &str, rows: Vec<El>, rules: bool) -> El {
     let n = rows.len();
-    let mut list = col().key(key.to_owned()).w_full().px(16.0).radius(8.0).fill(p.layer1).box_shadow(Pal::ring_in(p.border_muted));
+    let mut list = col()
+        .key(key.to_owned())
+        .w_full()
+        .px(16.0)
+        .radius(8.0)
+        .fill(p.layer1)
+        .box_shadow(Pal::ring_in(p.border_muted));
     for (at, r) in rows.into_iter().enumerate() {
         list = list.child(r);
         if rules && at + 1 < n {
@@ -395,7 +459,15 @@ pub fn page_with(p: &Pal, key: &str, header: El, body: El, sectioned: bool) -> E
                 .child(header)
                 .child(fade),
         )
-        .child(col().key(format!("{key}-body")).w_full().gap(32.0).pt(if sectioned { 32.0 } else { 24.0 }).pb(80.0).child(body))
+        .child(
+            col()
+                .key(format!("{key}-body"))
+                .w_full()
+                .gap(32.0)
+                .pt(if sectioned { 32.0 } else { 24.0 })
+                .pb(80.0)
+                .child(body),
+        )
 }
 
 /// Desktop's `Select` in a settings row.
@@ -408,7 +480,18 @@ pub fn select<H: SettingsHost + PopupHost + 'static>(
     current: &str,
     pick: fn(&mut dyn SettingsHost, &str, &mut Tx),
 ) -> El {
-    select_some(s, p, key, label, options.into_iter().map(|(id, title)| (id, title, true)).collect(), current, pick)
+    select_some(
+        s,
+        p,
+        key,
+        label,
+        options
+            .into_iter()
+            .map(|(id, title)| (id, title, true))
+            .collect(),
+        current,
+        pick,
+    )
 }
 
 /// [`select`] whose choices can be disabled (`(id, title, enabled)`).
@@ -437,7 +520,19 @@ pub fn select_preview<H: SettingsHost + PopupHost + 'static>(
     pick: fn(&mut dyn SettingsHost, &str, &mut Tx),
     highlight: fn(&mut dyn SettingsHost, &str),
 ) -> El {
-    select_with_highlight(s, p, key, label, options.into_iter().map(|(id, title)| (id, title, true)).collect(), current, pick, Some(highlight))
+    select_with_highlight(
+        s,
+        p,
+        key,
+        label,
+        options
+            .into_iter()
+            .map(|(id, title)| (id, title, true))
+            .collect(),
+        current,
+        pick,
+        Some(highlight),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -451,7 +546,10 @@ fn select_with_highlight<H: SettingsHost + PopupHost + 'static>(
     pick: fn(&mut dyn SettingsHost, &str, &mut Tx),
     highlight: Option<fn(&mut dyn SettingsHost, &str)>,
 ) -> El {
-    let shown = options.iter().find(|(id, _, _)| id == current).map_or_else(String::new, |(_, l, _)| l.clone());
+    let shown = options
+        .iter()
+        .find(|(id, _, _)| id == current)
+        .map_or_else(String::new, |(_, l, _)| l.clone());
     let anchor = format!("{key}-trigger");
     let label = label.to_owned();
     let current = current.to_owned();
@@ -485,17 +583,37 @@ pub fn choice<H: SettingsHost + PopupHost + 'static, C: crate::Choice>(
     current: C,
     pick: fn(&mut dyn SettingsHost, &str, &mut Tx),
 ) -> El {
-    select(s, p, key, label, C::ALL.iter().map(|c| (c.name().to_owned(), c.label().to_owned())).collect(), current.name(), pick)
+    select(
+        s,
+        p,
+        key,
+        label,
+        C::ALL
+            .iter()
+            .map(|c| (c.name().to_owned(), c.label().to_owned()))
+            .collect(),
+        current.name(),
+        pick,
+    )
 }
 
-fn clear_filter_field(s: &mut dyn SettingsHost, field: fn(&mut State) -> &mut TextEdit, tx: &mut Tx) {
+fn clear_filter_field(
+    s: &mut dyn SettingsHost,
+    field: fn(&mut State) -> &mut TextEdit,
+    tx: &mut Tx,
+) {
     tx.instant();
     let e = field(s.settings_pages_mut());
     *e = TextEdit::new("");
     e.focused = true;
 }
 
-fn filter_field_escape(s: &mut dyn SettingsHost, field: fn(&mut State) -> &mut TextEdit, ev: &KeyEvent, tx: &mut Tx) -> bool {
+fn filter_field_escape(
+    s: &mut dyn SettingsHost,
+    field: fn(&mut State) -> &mut TextEdit,
+    ev: &KeyEvent,
+    tx: &mut Tx,
+) -> bool {
     if ev.key != Key::Escape {
         return false;
     }
@@ -514,11 +632,20 @@ fn filter_field_escape(s: &mut dyn SettingsHost, field: fn(&mut State) -> &mut T
 /// typing a printable character on Models, Shortcuts, or searchable Projects appends it and focuses the filter.
 pub(crate) fn filter_page_key(s: &mut dyn SettingsHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Key::Text(t) = &ev.key else { return false };
-    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo || t.trim().is_empty() || tx.focused().is_some() {
+    if ev.mods.cmd
+        || ev.mods.ctrl
+        || ev.mods.alt
+        || ev.mods.logo
+        || t.trim().is_empty()
+        || tx.focused().is_some()
+    {
         return false;
     }
     let st = s.settings_pages();
-    let any_focused = st.search.focused || st.projects.filter.focused || st.shortcuts.filter.focused || st.find.query.focused;
+    let any_focused = st.search.focused
+        || st.projects.filter.focused
+        || st.shortcuts.filter.focused
+        || st.find.query.focused;
     if any_focused || st.shortcuts.capture.recording().is_some() {
         return false;
     }
@@ -569,9 +696,16 @@ pub fn filter_field<H: SettingsHost + 'static>(
         .gap(8.0)
         .center_y()
         .radius(6.0)
-        .fill(if edit.focused || typed { p.layer2 } else { p.search_bg })
+        .fill(if edit.focused || typed {
+            p.layer2
+        } else {
+            p.search_bg
+        })
         .hover(p.layer2)
-        .child(el().pl(16.0).child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(p.icon_muted)))
+        .child(
+            el().pl(16.0)
+                .child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(p.icon_muted)),
+        )
         .child(
             opencode_ui::style::field(edit, NAME_REGULAR)
                 .key(format!("{key}-input"))
@@ -590,7 +724,12 @@ pub fn filter_field<H: SettingsHost + 'static>(
         )
         .children(clear);
     if edit.focused {
-        box_el = box_el.box_shadow(rune::Shadow { spread: 1.0, color: p.v2.border_focus, inset: true, ..rune::Shadow::default() });
+        box_el = box_el.box_shadow(rune::Shadow {
+            spread: 1.0,
+            color: p.v2.border_focus,
+            inset: true,
+            ..rune::Shadow::default()
+        });
     }
     el().w_full().px(1.0).child(box_el)
 }
@@ -610,7 +749,11 @@ pub fn text_field<H: SettingsHost + 'static>(
     TextInput::new(edit)
         .placeholder(placeholder.to_owned())
         .label(label.to_owned())
-        .width(if crate::rows_wrap() { None } else { Some(220.0) })
+        .width(if crate::rows_wrap() {
+            None
+        } else {
+            Some(220.0)
+        })
         .text_style(style)
         .height(28.0)
         .on_edit(move |s: &mut H| field(s.settings_pages_mut()))
@@ -661,7 +804,15 @@ pub fn ghost_menu_button<H: SettingsHost + PopupHost + 'static>(
     })
 }
 
-fn ghost_face(p: &Pal, key: &str, label: &str, glyph: Option<&'static Icon>, muted: bool, enabled: bool, open: bool) -> El {
+fn ghost_face(
+    p: &Pal,
+    key: &str,
+    label: &str,
+    glyph: Option<&'static Icon>,
+    muted: bool,
+    enabled: bool,
+    open: bool,
+) -> El {
     let ink = if muted && !open { p.muted } else { p.text };
     let glyph_ink = if open { p.icon } else { p.icon_muted };
     let b = row()
@@ -675,25 +826,51 @@ fn ghost_face(p: &Pal, key: &str, label: &str, glyph: Option<&'static Icon>, mut
         .center_y()
         .radius(6.0)
         .children(glyph.map(|g| icon(g, 16.0).color(glyph_ink)))
-        .child(text(label.to_owned()).font(if muted { UI } else { UI_MED }.features("\"tnum\"")).color(ink));
+        .child(
+            text(label.to_owned())
+                .font(if muted { UI } else { UI_MED }.features("\"tnum\""))
+                .color(ink),
+        );
     if !enabled {
         // `[data-component="button-v2"][data-variant="ghost|ghost-muted"]:disabled` (`button.css:256-297`).
-        return b.disabled(true).opacity(0.5).hit().cursor(rune::Cursor::NotAllowed);
+        return b
+            .disabled(true)
+            .opacity(0.5)
+            .hit()
+            .cursor(rune::Cursor::NotAllowed);
     }
     // `button.css:242-254, 273-287`: `[data-expanded]` suppresses `:hover` so an open menu trigger
     // does not double-composite the hover wash over `simple-overlay-pressed`.
     let b = b.focus_default(p);
-    if open { b.fill(p.pressed) } else { b.hover(p.hover).press(p.pressed) }
+    if open {
+        b.fill(p.pressed)
+    } else {
+        b.hover(p.hover).press(p.pressed)
+    }
 }
 
 /// `SettingsSearchEmpty`: centred "No results for" and the query in quotes (`search.css:62-66`).
 pub fn no_results(p: &Pal, key: &str, query: &str) -> El {
-    row().key(key.to_owned()).w_full().h(28.0).px(18.0).gap(4.0).center().children(no_results_words(p, query))
+    row()
+        .key(key.to_owned())
+        .w_full()
+        .h(28.0)
+        .px(18.0)
+        .gap(4.0)
+        .center()
+        .children(no_results_words(p, query))
 }
 
 /// `.settings-tab-search-empty` (`settings.css:1405-1417`): centered empty state for page filters.
 pub fn tab_no_results(p: &Pal, key: &str, query: &str) -> El {
-    row().key(key.to_owned()).w_full().py(48.0).px(24.0).gap(4.0).center().children(no_results_words(p, query))
+    row()
+        .key(key.to_owned())
+        .w_full()
+        .py(48.0)
+        .px(24.0)
+        .gap(4.0)
+        .center()
+        .children(no_results_words(p, query))
 }
 
 /// `settings.search.empty`'s words, muted, around the query in quotes, which truncates.
@@ -701,8 +878,17 @@ pub fn no_results_words(p: &Pal, query: &str) -> Vec<El> {
     let quoted = t!("settings.search.empty.query", query = query.trim());
     opencode_i18n::parts(t!("settings.search.empty"))
         .filter_map(|part| match part {
-            opencode_i18n::Part::Text(words) => (!words.trim().is_empty()).then(|| text(words.trim().to_owned()).font(NAME_REGULAR).color(p.muted)),
-            opencode_i18n::Part::Arg(_) => Some(text(quoted.clone()).font(NAME_REGULAR).color(p.text).truncate()),
+            opencode_i18n::Part::Text(words) => (!words.trim().is_empty()).then(|| {
+                text(words.trim().to_owned())
+                    .font(NAME_REGULAR)
+                    .color(p.muted)
+            }),
+            opencode_i18n::Part::Arg(_) => Some(
+                text(quoted.clone())
+                    .font(NAME_REGULAR)
+                    .color(p.text)
+                    .truncate(),
+            ),
         })
         .collect()
 }
@@ -711,13 +897,38 @@ pub fn no_results_words(p: &Pal, query: &str) -> Vec<El> {
 /// `SettingsServerUnavailable` under its own header.
 pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     let page = &s.settings_pages().page;
-    if page.per_server() && servers::inventory::selected(s).availability.pages_connection().is_none() {
+    if page.per_server()
+        && servers::inventory::selected(s)
+            .availability
+            .pages_connection()
+            .is_none()
+    {
         let (key, title, description) = match page {
-            Page::Providers => ("settings-providers-page", t!("settings.providers.title"), t!("settings.providers.description")),
-            Page::Models => ("settings-models-page", t!("settings.models.title"), t!("settings.models.description")),
-            Page::Extensions => ("settings-extensions-page", t!("settings.tab.extensions"), t!("settings.extensions.description")),
-            Page::Worktrees => ("settings-workspaces-page", t!("settings.tab.workspaces"), t!("settings.workspaces.description")),
-            _ => ("settings-projects-page", t!("settings.projects.title"), t!("settings.projects.description")),
+            Page::Providers => (
+                "settings-providers-page",
+                t!("settings.providers.title"),
+                t!("settings.providers.description"),
+            ),
+            Page::Models => (
+                "settings-models-page",
+                t!("settings.models.title"),
+                t!("settings.models.description"),
+            ),
+            Page::Extensions => (
+                "settings-extensions-page",
+                t!("settings.tab.extensions"),
+                t!("settings.extensions.description"),
+            ),
+            Page::Worktrees => (
+                "settings-workspaces-page",
+                t!("settings.tab.workspaces"),
+                t!("settings.workspaces.description"),
+            ),
+            _ => (
+                "settings-projects-page",
+                t!("settings.projects.title"),
+                t!("settings.projects.description"),
+            ),
         };
         return servers::unavailable::view(s, p, key, title, description);
     }
@@ -728,6 +939,7 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         Page::Projects => projects::view(s, p),
         Page::Worktrees => worktrees::view(s, p),
         Page::General => general::view(s, p),
+        Page::Instructions => instructions::view(s, p),
         Page::Appearance => appearance::view(s, p),
         Page::Notifications => notifications::view(s, p),
         Page::Shortcuts => shortcuts::view(s, p),
@@ -741,8 +953,16 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
 
 /// A plugin's own page: its title, description, optional header actions, and body.
 fn plugin_page(s: &dyn SettingsHost, p: &Pal, id: &str) -> El {
-    let (title, description, body, actions) = s.plugin_page_view(p, id).unwrap_or_else(|| (id.to_owned(), String::new(), el(), None));
-    page_with(p, &format!("settings-{}-page", id.rsplit('.').next().unwrap_or(id)), header_with(p, &title, &description, actions), body, true)
+    let (title, description, body, actions) = s
+        .plugin_page_view(p, id)
+        .unwrap_or_else(|| (id.to_owned(), String::new(), el(), None));
+    page_with(
+        p,
+        &format!("settings-{}-page", id.rsplit('.').next().unwrap_or(id)),
+        header_with(p, &title, &description, actions),
+        body,
+        true,
+    )
 }
 
 /// `row` with the settings search's highlight behind it once a result revealed `target`.
@@ -759,11 +979,17 @@ pub fn revealed(p: &Pal, lit: Option<bool>, inset: f32, row: El) -> El {
         .radius(6.0)
         .fill(p.layer3)
         .opacity(if lit == Some(true) { 1.0 } else { 0.0 })
-        .opacity_motion(if lit == Some(true) { rune::Anim::INSTANT } else { fade.into() });
+        .opacity_motion(if lit == Some(true) {
+            rune::Anim::INSTANT
+        } else {
+            fade.into()
+        });
     col().w_full().child(mark).child(row)
 }
 
 /// Rows keyed by their search target, each able to show the search's highlight.
 pub fn rows(s: &dyn SettingsHost, p: &Pal, inset: f32, rows: Vec<(&str, El)>) -> Vec<El> {
-    rows.into_iter().map(|(target, r)| revealable(s, p, target, inset, r)).collect()
+    rows.into_iter()
+        .map(|(target, r)| revealable(s, p, target, inset, r))
+        .collect()
 }

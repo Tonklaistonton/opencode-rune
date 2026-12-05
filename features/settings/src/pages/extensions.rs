@@ -18,8 +18,13 @@ use rune::{El, TextStyle, Tx, col, icon, row, rule, text};
 use rune_kit::{ButtonVariant, ControlSize};
 use rune_theme_opencode::icons as ic;
 
-use super::console_link::{ConsoleSources, console_connect_button, console_name, console_replaced, console_signed_in, load_failed};
-use super::plugin_update::{self, Effect as UpdateEffect, Event as UpdateEvent, State as UpdateState};
+use super::console_link::{
+    ConsoleSources, console_connect_button, console_name, console_replaced, console_signed_in,
+    load_failed,
+};
+use super::plugin_update::{
+    self, Effect as UpdateEffect, Event as UpdateEvent, State as UpdateState,
+};
 use super::{BODY, ExtensionsTab, LINE, NAME, Page, catalog_with, header_with, page};
 use crate::host::SettingsHost;
 use crate::jobs::{SettingsJob, SettingsRequest};
@@ -85,10 +90,12 @@ pub fn dispatch_update(s: &mut dyn SettingsHost, event: UpdateEvent, _tx: &mut T
     for effect in effects {
         match effect {
             UpdateEffect::Check { attempt } => {
-                s.spawn_job(SettingsJob::ActiveServer(SettingsRequest::CheckPluginUpdates {
-                    server: server.clone(),
-                    attempt,
-                }));
+                s.spawn_job(SettingsJob::ActiveServer(
+                    SettingsRequest::CheckPluginUpdates {
+                        server: server.clone(),
+                        attempt,
+                    },
+                ));
             }
             UpdateEffect::Update { id, target } => {
                 s.spawn_job(SettingsJob::ActiveServer(SettingsRequest::UpdatePlugin {
@@ -106,7 +113,10 @@ pub fn dispatch_update(s: &mut dyn SettingsHost, event: UpdateEvent, _tx: &mut T
                 s.toast_fail(t!("common.requestFailed").into(), message);
             }
             UpdateEffect::MarkServerUnsupported => {
-                s.settings_pages_mut().extensions.unsupported_update_servers.insert(server.clone());
+                s.settings_pages_mut()
+                    .extensions
+                    .unsupported_update_servers
+                    .insert(server.clone());
             }
         }
     }
@@ -118,7 +128,9 @@ pub fn on_plugin_updated(s: &mut dyn SettingsHost) {
         return;
     }
     let server = s.settings_pages().extensions.server.clone();
-    s.spawn_job(SettingsJob::ActiveServer(SettingsRequest::ReloadPlugins { server }));
+    s.spawn_job(SettingsJob::ActiveServer(SettingsRequest::ReloadPlugins {
+        server,
+    }));
 }
 
 /// Called on `skill.updated` SSE: refreshes the skill list when Settings › Extensions is open
@@ -128,7 +140,9 @@ pub fn on_skill_updated(s: &mut dyn SettingsHost) {
         return;
     }
     let server = s.settings_pages().extensions.server.clone();
-    s.spawn_job(SettingsJob::ActiveServer(SettingsRequest::ReloadSkills { server }));
+    s.spawn_job(SettingsJob::ActiveServer(SettingsRequest::ReloadSkills {
+        server,
+    }));
 }
 
 /// Called on `config.updated` SSE: refreshes Console extension sources when Extensions is open.
@@ -138,7 +152,9 @@ pub fn on_config_updated(s: &mut dyn SettingsHost) {
     }
     let st = &s.settings_pages().extensions;
     let (server, active_dir) = (st.server.clone(), st.active_dir.clone());
-    s.spawn_job(SettingsJob::ActiveServer(SettingsRequest::ReloadConsoleSources { server, active_dir }));
+    s.spawn_job(SettingsJob::ActiveServer(
+        SettingsRequest::ReloadConsoleSources { server, active_dir },
+    ));
 }
 
 /// Clears cached `Unsupported` update state for `server` on reconnect so an upgraded server can
@@ -147,9 +163,15 @@ pub fn on_server_reconnected(s: &mut dyn SettingsHost, server: &ServerKey) {
     let st = &mut s.settings_pages_mut().extensions;
     let removed = st.unsupported_update_servers.remove(server);
     if removed && st.server == *server {
-        let _ = plugin_update::step(&mut st.updates, UpdateEvent::ServerChanged { unsupported: false });
+        let _ = plugin_update::step(
+            &mut st.updates,
+            UpdateEvent::ServerChanged { unsupported: false },
+        );
     }
-    if s.settings_open() && s.settings_pages().page == Page::Extensions && s.settings_pages().extensions.server == *server {
+    if s.settings_open()
+        && s.settings_pages().page == Page::Extensions
+        && s.settings_pages().extensions.server == *server
+    {
         load(s);
     }
 }
@@ -162,13 +184,17 @@ fn select_tab(s: &mut dyn SettingsHost, tab: ExtensionsTab, tx: &mut Tx) {
 fn retry_sources(s: &mut dyn SettingsHost, _tx: &mut Tx) {
     let st = &s.settings_pages().extensions;
     let (server, active_dir) = (st.server.clone(), st.active_dir.clone());
-    s.spawn_job(SettingsJob::ActiveServer(SettingsRequest::ReloadConsoleSources { server, active_dir }));
+    s.spawn_job(SettingsJob::ActiveServer(
+        SettingsRequest::ReloadConsoleSources { server, active_dir },
+    ));
 }
 
 fn retry_plugins(s: &mut dyn SettingsHost, _tx: &mut Tx) {
     let server = s.settings_pages().extensions.server.clone();
     s.settings_pages_mut().extensions.plugins = None;
-    s.spawn_job(SettingsJob::ActiveServer(SettingsRequest::ReloadPlugins { server }));
+    s.spawn_job(SettingsJob::ActiveServer(SettingsRequest::ReloadPlugins {
+        server,
+    }));
 }
 
 pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
@@ -184,29 +210,87 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         .gap(8.0)
         .center_y()
         .wrap()
-        .child(text(t!("settings.extensions.availableAll")).font(LINE).color(p.text).grow(1.0).shrink().min_w(0.0))
+        .child(
+            text(t!("settings.extensions.availableAll"))
+                .font(LINE)
+                .color(p.text)
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0),
+        )
         .child(link);
     let body = col()
         .key("settings-extensions")
         .w_full()
         .child(tabs::<H>(p, tab))
-        .child(col().w_full().pt(24.0).gap(16.0).child(heading).children(content))
-        .children((tab == ExtensionsTab::Plugins).then(|| s.plugin_extensions_section(p)).flatten().map(|e| e.mt(32.0)));
-    page(p, "settings-extensions-page", header_with(p, t!("settings.tab.extensions"), t!("settings.extensions.description"), super::servers::switcher(s, p)), body)
+        .child(
+            col()
+                .w_full()
+                .pt(24.0)
+                .gap(16.0)
+                .child(heading)
+                .children(content),
+        )
+        .children(
+            (tab == ExtensionsTab::Plugins)
+                .then(|| s.plugin_extensions_section(p))
+                .flatten()
+                .map(|e| e.mt(32.0)),
+        );
+    page(
+        p,
+        "settings-extensions-page",
+        header_with(
+            p,
+            t!("settings.tab.extensions"),
+            t!("settings.extensions.description"),
+            super::servers::switcher(s, p),
+        ),
+        body,
+    )
 }
 
 /// Pill tabs (`tabs-v2` pill in `.settings-subtabs`).
 fn tabs<H: SettingsHost + 'static>(p: &Pal, on: ExtensionsTab) -> El {
-    let mut list = row().key("settings-extensions-tabs").role("tablist").focus_group().w_full().max_w(280.0).gap(6.0).pb(8.0);
+    let mut list = row()
+        .key("settings-extensions-tabs")
+        .role("tablist")
+        .focus_group()
+        .w_full()
+        .max_w(280.0)
+        .gap(6.0)
+        .pb(8.0);
     for (tab, id, label) in [
-        (ExtensionsTab::Mcps, "mcps", t!("settings.extensions.tab.mcps")),
-        (ExtensionsTab::Plugins, "plugins", t!("settings.extensions.tab.plugins")),
-        (ExtensionsTab::Skills, "skills", t!("settings.extensions.tab.skills")),
+        (
+            ExtensionsTab::Mcps,
+            "mcps",
+            t!("settings.extensions.tab.mcps"),
+        ),
+        (
+            ExtensionsTab::Plugins,
+            "plugins",
+            t!("settings.extensions.tab.plugins"),
+        ),
+        (
+            ExtensionsTab::Skills,
+            "skills",
+            t!("settings.extensions.tab.skills"),
+        ),
     ] {
         let picked = tab == on;
-        let edge = if picked { p.border_muted } else { rune::Color::TRANSPARENT };
-        let label_el = text(label).font(TAB).color(if picked { p.text } else { p.muted });
-        let label_el = if picked { label_el } else { label_el.group_color(p.text) };
+        let edge = if picked {
+            p.border_muted
+        } else {
+            rune::Color::TRANSPARENT
+        };
+        let label_el = text(label)
+            .font(TAB)
+            .color(if picked { p.text } else { p.muted });
+        let label_el = if picked {
+            label_el
+        } else {
+            label_el.group_color(p.text)
+        };
         let mut pill = row()
             .key(format!("settings-extensions-tab-{id}"))
             .role("tab")
@@ -221,15 +305,28 @@ fn tabs<H: SettingsHost + 'static>(p: &Pal, on: ExtensionsTab) -> El {
             .border(0.5, edge)
             .border_layout()
             .on_press_tx(move |s: &mut H, tx: &mut Tx| select_tab(s, tab, tx))
-            .child(row().px(8.0).border(0.5, rune::Color::TRANSPARENT).border_layout().center().child(label_el));
-        pill = if picked { pill.fill(p.layer3) } else { pill.hover(p.layer3) };
+            .child(
+                row()
+                    .px(8.0)
+                    .border(0.5, rune::Color::TRANSPARENT)
+                    .border_layout()
+                    .center()
+                    .child(label_el),
+            );
+        pill = if picked {
+            pill.fill(p.layer3)
+        } else {
+            pill.hover(p.layer3)
+        };
         list = list.child(pill);
     }
     list
 }
 
 fn manage(p: &Pal) -> El {
-    text(t!("settings.extensions.manageConfig")).font(LINE).color(p.muted)
+    text(t!("settings.extensions.manageConfig"))
+        .font(LINE)
+        .color(p.muted)
 }
 
 fn plugins_header_actions<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
@@ -241,16 +338,26 @@ fn plugins_header_actions<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
         .is_some_and(|list| list.iter().any(|pl| pl.package_source().is_some()));
     let check_btn = (has_packages && plugin_update::supported(&st.updates)).then(|| {
         let checking = plugin_update::checking(&st.updates);
-        let label = if checking { t!("settings.plugins.checking") } else { t!("settings.plugins.check") };
+        let label = if checking {
+            t!("settings.plugins.checking")
+        } else {
+            t!("settings.plugins.check")
+        };
         widgets::button(label, ButtonVariant::GhostMuted)
             .control_size(ControlSize::Regular)
             .disabled(checking)
-            .on_press_tx(|s: &mut H, tx: &mut Tx| dispatch_update(s, UpdateEvent::CheckRequested, tx))
+            .on_press_tx(|s: &mut H, tx: &mut Tx| {
+                dispatch_update(s, UpdateEvent::CheckRequested, tx)
+            })
             .build(kit(p))
             .key("settings-plugins-check")
             .busy(checking)
     });
-    row().gap(12.0).center_y().child(manage(p)).children(check_btn)
+    row()
+        .gap(12.0)
+        .center_y()
+        .child(manage(p))
+        .children(check_btn)
 }
 
 /// `.settings-extension-link`: underlined in `text-accent`, `text-accent-hover` under the pointer.
@@ -262,12 +369,29 @@ fn skills_link<H: SettingsHost + 'static>(p: &Pal) -> El {
         .font(LINE)
         .color(p.accent)
         .spans(vec![rune::Span::new(0, words.len()).underline(p.accent)])
-        .link(rune::Link::new(0..words.len(), URL).role("link").label(words).hover(rune::LinkPaint::new().color(p.accent_hover).underline(p.accent_hover)))
+        .link(
+            rune::Link::new(0..words.len(), URL)
+                .role("link")
+                .label(words)
+                .hover(
+                    rune::LinkPaint::new()
+                        .color(p.accent_hover)
+                        .underline(p.accent_hover),
+                ),
+        )
         .on_link(|s: &mut H, url: &str, tx: &mut Tx| crate::open_external(s, url, tx))
 }
 
 /// `.settings-extension-row`: 56 pt tall with its rule. The last row has no rule.
-fn extension_row(p: &Pal, key: String, lead: El, name: El, badge: Option<El>, trailing: Option<El>, last: bool) -> El {
+fn extension_row(
+    p: &Pal,
+    key: String,
+    lead: El,
+    name: El,
+    badge: Option<El>,
+    trailing: Option<El>,
+    last: bool,
+) -> El {
     let r = row()
         .key(key)
         .w_full()
@@ -275,9 +399,23 @@ fn extension_row(p: &Pal, key: String, lead: El, name: El, badge: Option<El>, tr
         .py(16.0)
         .gap(16.0)
         .center_y()
-        .child(row().grow(1.0).shrink().min_w(0.0).gap(8.0).center_y().child(lead).child(name).children(badge))
+        .child(
+            row()
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .gap(8.0)
+                .center_y()
+                .child(lead)
+                .child(name)
+                .children(badge),
+        )
         .children(trailing);
-    if last { r } else { r.child(rule(0.5, p.border).pin(Some(0.0), None, Some(0.0), Some(0.0))) }
+    if last {
+        r
+    } else {
+        r.child(rule(0.5, p.border).pin(Some(0.0), None, Some(0.0), Some(0.0)))
+    }
 }
 
 fn mcps<H: SettingsHost + 'static>(s: &H, p: &Pal) -> Vec<El> {
@@ -304,13 +442,21 @@ fn mcps<H: SettingsHost + 'static>(s: &H, p: &Pal) -> Vec<El> {
             let disabled = m.status == McpStatus::Disabled;
             let managed = st.sources.managed(&m.name);
             let links = st.sources.links(&m.name);
-            let dot_status = if managed.is_some_and(|c| c.needs_connection) && m.status == McpStatus::Connected {
+            let dot_status = if managed.is_some_and(|c| c.needs_connection)
+                && m.status == McpStatus::Connected
+            {
                 "needs_auth"
             } else {
                 m.status.name()
             };
             let name_el = match (managed, &links) {
-                (Some(_), Some(l)) => console_name::<H>(p, format!("settings-mcp-console-{}", m.name), &m.name, l.manage.clone(), disabled),
+                (Some(_), Some(l)) => console_name::<H>(
+                    p,
+                    format!("settings-mcp-console-{}", m.name),
+                    &m.name,
+                    l.manage.clone(),
+                    disabled,
+                ),
                 _ => text(m.name.clone())
                     .font(NAME)
                     .color(if disabled { p.muted } else { p.text })
@@ -324,14 +470,30 @@ fn mcps<H: SettingsHost + 'static>(s: &H, p: &Pal) -> Vec<El> {
                 .mcp(&m.name)
                 .filter(|c| c.overridden)
                 .and(links.as_ref())
-                .map(|l| console_replaced::<H>(p, format!("settings-mcp-replaced-{}", m.name), &m.name, l.manage.clone()));
+                .map(|l| {
+                    console_replaced::<H>(
+                        p,
+                        format!("settings-mcp-replaced-{}", m.name),
+                        &m.name,
+                        l.manage.clone(),
+                    )
+                });
             let trailing = match st.sources.connect(&m.name) {
-                Some(connect_url) => console_connect_button::<H>(p, format!("settings-mcp-connect-{}", m.name), &m.name, connect_url),
+                Some(connect_url) => console_connect_button::<H>(
+                    p,
+                    format!("settings-mcp-connect-{}", m.name),
+                    &m.name,
+                    connect_url,
+                ),
                 None => {
                     let ctl = s.mcp_row_trailing(p, dir, m);
                     if managed.is_some() {
                         row()
-                            .label(format!("{}: {}", m.name, t!("settings.extensions.console.temporary")))
+                            .label(format!(
+                                "{}: {}",
+                                m.name,
+                                t!("settings.extensions.console.temporary")
+                            ))
                             .center_y()
                             .child(ctl)
                     } else {
@@ -393,25 +555,36 @@ fn plugins_body<H: SettingsHost + 'static>(s: &H, p: &Pal) -> Vec<El> {
                 .enumerate()
                 .map(|(k, pl)| {
                     let label = pl.label();
-                    let trailing = can_update.then(|| {
-                        let (target, outdated, updating) = pl.package_source()?;
-                        let v = plugin_update::view(&st.updates, target, outdated, updating);
-                        (v.outdated || v.updating).then(|| {
-                            let target_owned = target.to_owned();
-                            let btn_text = if v.updating { t!("settings.plugins.updating") } else { t!("settings.plugins.update") };
-                            widgets::button(btn_text, ButtonVariant::GhostMuted)
-                                .control_size(ControlSize::Regular)
-                                .disabled(v.updating)
-                                .on_press_tx(move |s: &mut H, tx: &mut Tx| {
-                                    dispatch_update(s, UpdateEvent::UpdateRequested { target: target_owned.clone() }, tx);
-                                })
-                                .build(kit(p))
-                                .key(format!("settings-plugin-update-{target}"))
-                                .label(t!("settings.plugins.update.label", name = label))
-                                .busy(v.updating)
+                    let trailing = can_update
+                        .then(|| {
+                            let (target, outdated, updating) = pl.package_source()?;
+                            let v = plugin_update::view(&st.updates, target, outdated, updating);
+                            (v.outdated || v.updating).then(|| {
+                                let target_owned = target.to_owned();
+                                let btn_text = if v.updating {
+                                    t!("settings.plugins.updating")
+                                } else {
+                                    t!("settings.plugins.update")
+                                };
+                                widgets::button(btn_text, ButtonVariant::GhostMuted)
+                                    .control_size(ControlSize::Regular)
+                                    .disabled(v.updating)
+                                    .on_press_tx(move |s: &mut H, tx: &mut Tx| {
+                                        dispatch_update(
+                                            s,
+                                            UpdateEvent::UpdateRequested {
+                                                target: target_owned.clone(),
+                                            },
+                                            tx,
+                                        );
+                                    })
+                                    .build(kit(p))
+                                    .key(format!("settings-plugin-update-{target}"))
+                                    .label(t!("settings.plugins.update.label", name = label))
+                                    .busy(v.updating)
+                            })
                         })
-                    })
-                    .flatten();
+                        .flatten();
                     extension_row(
                         p,
                         format!("settings-plugins-{label}"),
@@ -442,7 +615,13 @@ fn skills_body<H: SettingsHost + 'static>(s: &H, p: &Pal) -> Vec<El> {
         .enumerate()
         .map(|(k, sk)| {
             let name_el = match st.sources.skill(sk, signed_in) {
-                Some(href) => console_name::<H>(p, format!("settings-skill-console-{}", sk.name), &sk.name, href, false),
+                Some(href) => console_name::<H>(
+                    p,
+                    format!("settings-skill-console-{}", sk.name),
+                    &sk.name,
+                    href,
+                    false,
+                ),
                 None => text(sk.name.clone())
                     .font(NAME)
                     .color(p.text)

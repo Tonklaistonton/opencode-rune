@@ -58,7 +58,10 @@ fn row_actions_picker<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> 
     let label = if list.is_empty() {
         t!("navigation.setting.rowActions.none").to_owned()
     } else {
-        list.iter().map(|a| a.label()).collect::<Vec<_>>().join(", ")
+        list.iter()
+            .map(|a| a.label())
+            .collect::<Vec<_>>()
+            .join(", ")
     };
     let open = s.popup().open_at(ANCHOR);
     row()
@@ -77,16 +80,22 @@ fn row_actions_picker<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> 
         .focus_inset(p)
         .menu_button(ANCHOR, |s: &mut H, tx: &mut Tx| {
             let cur = s.settings().new_navigation.row_actions.clone();
-            let mut menu = Menu::new(t!("navigation.setting.rowActions.title")).align(Align::End).min_width(180.0).gap(6.0);
+            let mut menu = Menu::new(t!("navigation.setting.rowActions.title"))
+                .align(Align::End)
+                .min_width(180.0)
+                .gap(6.0);
             for act in RowAction::ALL {
                 menu = menu.item(Item::new(act.name(), act.label()).checked(cur.contains(&act)));
             }
             popup::open(s, menu, ANCHOR, tx, |s: &mut H, picked, tx| {
-                let Some(act) = picked.and_then(RowAction::parse) else { return };
+                let Some(act) = picked.and_then(RowAction::parse) else {
+                    return;
+                };
                 tx.instant();
                 let next_on = !s.settings().new_navigation.row_actions.contains(&act);
                 change_settings(s, |x| {
-                    x.new_navigation.row_actions = toggle_row_action(&x.new_navigation.row_actions, act, next_on);
+                    x.new_navigation.row_actions =
+                        toggle_row_action(&x.new_navigation.row_actions, act, next_on);
                 });
             });
         })
@@ -95,7 +104,10 @@ fn row_actions_picker<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> 
 }
 
 /// Rows replacing legacy Interface mode in Settings > Preferences when New navigation is on.
-pub(crate) fn rows<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> Vec<(&'static str, El)> {
+pub(crate) fn rows<H: SettingsHost + PopupHost + 'static>(
+    s: &H,
+    p: &Pal,
+) -> Vec<(&'static str, El)> {
     let nav = &s.settings().new_navigation;
     let side = nav.tab_position == TabPosition::Side;
     let cards = NavMode::ALL.into_iter().fold(
@@ -109,7 +121,10 @@ pub(crate) fn rows<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> Vec
             .min_w(0.0),
         |r, mode| {
             let (key, sketch) = match mode {
-                NavMode::Tabs => ("new-nav-mode-tabs", if side { Sketch::Side } else { Sketch::Top }),
+                NavMode::Tabs => (
+                    "new-nav-mode-tabs",
+                    if side { Sketch::Side } else { Sketch::Top },
+                ),
                 NavMode::Sessions => ("new-nav-mode-sessions", Sketch::List),
             };
             r.child(
@@ -131,23 +146,68 @@ pub(crate) fn rows<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> Vec
     )];
     if nav.mode == NavMode::Tabs {
         let title = t!("navigation.setting.tabPosition.title");
-        let opts = TabPosition::ALL.iter().map(|v| (v.name().to_owned(), v.label().to_owned())).collect();
-        let ctrl = select(s, p, "settings-navigation-tab-position", title, opts, nav.tab_position.name(), pick_tab_position);
+        let opts = TabPosition::ALL
+            .iter()
+            .map(|v| (v.name().to_owned(), v.label().to_owned()))
+            .collect();
+        let ctrl = select(
+            s,
+            p,
+            "settings-navigation-tab-position",
+            title,
+            opts,
+            nav.tab_position.name(),
+            pick_tab_position,
+        );
         out.push((
             "settings-navigation-tab-position",
-            setting(p, "settings-navigation-tab-position", title, t!("navigation.setting.tabPosition.description"), ctrl),
+            setting(
+                p,
+                "settings-navigation-tab-position",
+                title,
+                t!("navigation.setting.tabPosition.description"),
+                ctrl,
+            ),
         ));
     } else {
         let g_title = t!("navigation.setting.groupBy.title");
-        let g_opts = GroupBy::ALL.iter().map(|v| (v.name().to_owned(), v.label().to_owned())).collect();
-        let g_ctrl = select(s, p, "settings-navigation-group-by", g_title, g_opts, nav.group_by.name(), pick_group_by);
+        let g_opts = GroupBy::ALL
+            .iter()
+            .map(|v| (v.name().to_owned(), v.label().to_owned()))
+            .collect();
+        let g_ctrl = select(
+            s,
+            p,
+            "settings-navigation-group-by",
+            g_title,
+            g_opts,
+            nav.group_by.name(),
+            pick_group_by,
+        );
         out.push((
             "settings-navigation-group-by",
-            setting(p, "settings-navigation-group-by", g_title, t!("navigation.setting.groupBy.description"), g_ctrl),
+            setting(
+                p,
+                "settings-navigation-group-by",
+                g_title,
+                t!("navigation.setting.groupBy.description"),
+                g_ctrl,
+            ),
         ));
         let d_title = t!("navigation.setting.rowDetails.title");
-        let d_opts = RowDetails::ALL.iter().map(|v| (v.name().to_owned(), v.label().to_owned())).collect();
-        let d_select = select(s, p, "settings-navigation-row-details", d_title, d_opts, nav.row_details.name(), pick_row_details);
+        let d_opts = RowDetails::ALL
+            .iter()
+            .map(|v| (v.name().to_owned(), v.label().to_owned()))
+            .collect();
+        let d_select = select(
+            s,
+            p,
+            "settings-navigation-row-details",
+            d_title,
+            d_opts,
+            nav.row_details.name(),
+            pick_row_details,
+        );
         let edit_btn = (nav.row_details == RowDetails::Custom).then(|| {
             row()
                 .key("settings-navigation-edit-layout")
@@ -162,19 +222,46 @@ pub(crate) fn rows<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> Vec
                 .press(p.pressed)
                 .focus_inset(p)
                 .on_press_tx(|s: &mut H, tx: &mut Tx| s.open_navigation_layout_editor(tx))
-                .child(text(t!("navigation.setting.rowDetails.edit")).font(UI_SMALL).color(p.muted))
+                .child(
+                    text(t!("navigation.setting.rowDetails.edit"))
+                        .font(UI_SMALL)
+                        .color(p.muted),
+                )
         });
         let d_ctrl = row().gap(4.0).center_y().children(edit_btn).child(d_select);
         out.push((
             "settings-navigation-row-details",
-            setting(p, "settings-navigation-row-details", d_title, t!("navigation.setting.rowDetails.description"), d_ctrl),
+            setting(
+                p,
+                "settings-navigation-row-details",
+                d_title,
+                t!("navigation.setting.rowDetails.description"),
+                d_ctrl,
+            ),
         ));
         let s_title = t!("navigation.setting.show.title");
-        let s_opts = ShowCount::ALL.iter().map(|v| (v.name().to_owned(), v.label().to_owned())).collect();
-        let s_ctrl = select(s, p, "settings-navigation-show", s_title, s_opts, nav.show.name(), pick_show);
+        let s_opts = ShowCount::ALL
+            .iter()
+            .map(|v| (v.name().to_owned(), v.label().to_owned()))
+            .collect();
+        let s_ctrl = select(
+            s,
+            p,
+            "settings-navigation-show",
+            s_title,
+            s_opts,
+            nav.show.name(),
+            pick_show,
+        );
         out.push((
             "settings-navigation-show",
-            setting(p, "settings-navigation-show", s_title, t!("navigation.setting.show.description"), s_ctrl),
+            setting(
+                p,
+                "settings-navigation-show",
+                s_title,
+                t!("navigation.setting.show.description"),
+                s_ctrl,
+            ),
         ));
         out.push((
             "settings-navigation-row-actions",
@@ -193,8 +280,11 @@ pub(crate) fn rows<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> Vec
                 "settings-navigation-subagents",
                 t!("navigation.setting.subagents.title"),
                 t!("navigation.setting.subagents.description"),
-                switch(p, "navigation-subagents-switch", nav.subagents)
-                    .on_press(|s: &mut H| change_settings(s, |x| x.new_navigation.subagents = !x.new_navigation.subagents)),
+                switch(p, "navigation-subagents-switch", nav.subagents).on_press(|s: &mut H| {
+                    change_settings(s, |x| {
+                        x.new_navigation.subagents = !x.new_navigation.subagents
+                    })
+                }),
             ),
         ));
         out.push((
@@ -204,8 +294,11 @@ pub(crate) fn rows<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> Vec
                 "settings-navigation-archived",
                 t!("navigation.setting.archived.title"),
                 t!("navigation.setting.archived.description"),
-                switch(p, "navigation-archived-switch", nav.archived)
-                    .on_press(|s: &mut H| change_settings(s, |x| x.new_navigation.archived = !x.new_navigation.archived)),
+                switch(p, "navigation-archived-switch", nav.archived).on_press(|s: &mut H| {
+                    change_settings(s, |x| {
+                        x.new_navigation.archived = !x.new_navigation.archived
+                    })
+                }),
             ),
         ));
         out.push((
@@ -215,16 +308,38 @@ pub(crate) fn rows<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> Vec
                 "settings-navigation-runningAtBottom",
                 t!("navigation.setting.runningAtBottom.title"),
                 t!("navigation.setting.runningAtBottom.description"),
-                switch(p, "navigation-running-bottom-switch", nav.running_at_bottom)
-                    .on_press(|s: &mut H| change_settings(s, |x| x.new_navigation.running_at_bottom = !x.new_navigation.running_at_bottom)),
+                switch(p, "navigation-running-bottom-switch", nav.running_at_bottom).on_press(
+                    |s: &mut H| {
+                        change_settings(s, |x| {
+                            x.new_navigation.running_at_bottom = !x.new_navigation.running_at_bottom
+                        })
+                    },
+                ),
             ),
         ));
         let a_title = t!("navigation.setting.autoArchive.title");
-        let a_opts = AutoArchive::ALL.iter().map(|v| (v.name().to_owned(), v.label().to_owned())).collect();
-        let a_ctrl = select(s, p, "settings-navigation-auto-archive", a_title, a_opts, nav.auto_archive.name(), pick_auto_archive);
+        let a_opts = AutoArchive::ALL
+            .iter()
+            .map(|v| (v.name().to_owned(), v.label().to_owned()))
+            .collect();
+        let a_ctrl = select(
+            s,
+            p,
+            "settings-navigation-auto-archive",
+            a_title,
+            a_opts,
+            nav.auto_archive.name(),
+            pick_auto_archive,
+        );
         out.push((
             "settings-navigation-auto-archive",
-            setting(p, "settings-navigation-auto-archive", a_title, t!("navigation.setting.autoArchive.description"), a_ctrl),
+            setting(
+                p,
+                "settings-navigation-auto-archive",
+                a_title,
+                t!("navigation.setting.autoArchive.description"),
+                a_ctrl,
+            ),
         ));
     }
     out

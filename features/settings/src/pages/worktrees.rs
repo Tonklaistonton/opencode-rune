@@ -12,14 +12,16 @@ use opencode_kit::client::Server;
 use opencode_kit::model::{Project, SessionInfo};
 use opencode_kit::path;
 use opencode_search::query::percent_encode;
+use opencode_ui::focus::FocusExt;
+use opencode_ui::palette::Pal;
 use opencode_ui::popup::{self, Item, Menu, MenuButton as _, PopupHost};
 use rune::{Align, El, TextStyle, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 use serde_json::Value;
-use opencode_ui::focus::FocusExt;
-use opencode_ui::palette::Pal;
 
-pub use self::delete::{Effect, Event, Inspection, Machine, Phase, Preflight, Run, Scope, Skip, Target};
+pub use self::delete::{
+    Effect, Event, Inspection, Machine, Phase, Preflight, Run, Scope, Skip, Target,
+};
 pub use self::dialog::dialog;
 
 use super::{header_with, page};
@@ -55,7 +57,10 @@ pub enum Filter {
 
 /// `.settings-workspaces-row-motion`: a deleted row closes to nothing over 150 ms and fades
 /// over 120 ms, both ease-out.
-pub(crate) const COLLAPSE: rune::Anim = rune::Anim::new(rune::Curve::tween(delete::COLLAPSE_MS as f32 / 1000.0, rune::Easing::EASE_OUT));
+pub(crate) const COLLAPSE: rune::Anim = rune::Anim::new(rune::Curve::tween(
+    delete::COLLAPSE_MS as f32 / 1000.0,
+    rune::Easing::EASE_OUT,
+));
 const FADE: rune::Anim = rune::Anim::new(rune::Curve::tween(0.12, rune::Easing::EASE_OUT));
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -111,19 +116,32 @@ fn worktrees(s: &dyn SettingsHost, only: Option<&str>) -> Vec<Worktree> {
                     dir,
                 })
         })
-        .filter(|w| !s.settings_pages().worktrees.delete.removed.contains(&w.key()))
+        .filter(|w| {
+            !s.settings_pages()
+                .worktrees
+                .delete
+                .removed
+                .contains(&w.key())
+        })
         .collect()
 }
 
 fn sessions_in<'a>(s: &'a dyn SettingsHost, dir: &str) -> Vec<&'a SessionInfo> {
-    let mut list: Vec<&SessionInfo> = s.sessions().iter().filter(|x| x.archived.is_none() && contains(dir, &x.directory)).collect();
+    let mut list: Vec<&SessionInfo> = s
+        .sessions()
+        .iter()
+        .filter(|x| x.archived.is_none() && contains(dir, &x.directory))
+        .collect();
     list.sort_by_key(|a| std::cmp::Reverse(a.updated));
     list
 }
 
 fn contains(root: &str, dir: &str) -> bool {
     let (root, dir) = (path::trim(root), path::trim(dir));
-    dir == root || dir.strip_prefix(root).is_some_and(|rest| rest.starts_with(['/', '\\']))
+    dir == root
+        || dir
+            .strip_prefix(root)
+            .is_some_and(|rest| rest.starts_with(['/', '\\']))
 }
 
 pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
@@ -167,7 +185,15 @@ pub fn view_for<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, only: Opt
         .enumerate()
         .map(|(i, w)| {
             let divided = i + 1 < n && !(i + 2 == n && closing(&list[i + 1]));
-            worktree_row(s, p, w, active.as_deref(), i + 1 < n, divided, selected.is_some())
+            worktree_row(
+                s,
+                p,
+                w,
+                active.as_deref(),
+                i + 1 < n,
+                divided,
+                selected.is_some(),
+            )
         })
         .collect();
     // Keep the empty-state wrapper mounted so deleting the last worktree smoothly animates it
@@ -177,8 +203,18 @@ pub fn view_for<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, only: Opt
         .w_full()
         .gap(4.0)
         // `.settings-workspaces-empty` (`settings.css:2122-2137`): 13/16 with normal tracking (0).
-        .child(text(t!("settings.workspaces.empty")).font(EMPTY_TITLE).color(p.text).wrap())
-        .child(text(t!("settings.workspaces.empty.description")).font(EMPTY_BODY).color(p.muted).wrap());
+        .child(
+            text(t!("settings.workspaces.empty"))
+                .font(EMPTY_TITLE)
+                .color(p.text)
+                .wrap(),
+        )
+        .child(
+            text(t!("settings.workspaces.empty.description"))
+                .font(EMPTY_BODY)
+                .color(p.muted)
+                .wrap(),
+        );
     let empty_motion = col()
         .key("settings-workspaces-empty-motion")
         .w_full()
@@ -186,37 +222,99 @@ pub fn view_for<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, only: Opt
         .opacity(if empty { 1.0 } else { 0.0 })
         .opacity_motion(FADE)
         .child(empty_content);
-    let empty_motion = if empty { empty_motion } else { empty_motion.h(0.0) };
+    let empty_motion = if empty {
+        empty_motion
+    } else {
+        empty_motion.h(0.0)
+    };
     let pad = if crate::rows_wrap() { 14.0 } else { 16.0 };
-    let inventory = col().key("settings-workspaces-inventory").w_full().child(empty_motion).children(rows);
+    let inventory = col()
+        .key("settings-workspaces-inventory")
+        .w_full()
+        .child(empty_motion)
+        .children(rows);
     let inventory = if empty {
         inventory
     } else {
-        inventory.padding(pad).radius(8.0).fill(p.layer1).box_shadow(Pal::ring_in(p.border))
+        inventory
+            .padding(pad)
+            .radius(8.0)
+            .fill(p.layer1)
+            .box_shadow(Pal::ring_in(p.border))
     };
     let body = col()
         .w_full()
-        .children((!empty).then(|| toolbar(s, p, &list, active, only.is_none().then_some(selected.as_deref()))))
+        .children((!empty).then(|| {
+            toolbar(
+                s,
+                p,
+                &list,
+                active,
+                only.is_none().then_some(selected.as_deref()),
+            )
+        }))
         .child(inventory);
-    let body = if s.narrow_sm() || !s.narrow() { body } else { col().w_full().px(12.0).child(body) };
-    let switcher = if only.is_none() { super::servers::switcher(s, p) } else { None };
-    page(p, "settings-workspaces-page", header_with(p, t!("settings.tab.workspaces"), t!("settings.workspaces.description"), switcher), body)
+    let body = if s.narrow_sm() || !s.narrow() {
+        body
+    } else {
+        col().w_full().px(12.0).child(body)
+    };
+    let switcher = if only.is_none() {
+        super::servers::switcher(s, p)
+    } else {
+        None
+    };
+    page(
+        p,
+        "settings-workspaces-page",
+        header_with(
+            p,
+            t!("settings.tab.workspaces"),
+            t!("settings.workspaces.description"),
+            switcher,
+        ),
+        body,
+    )
 }
 
-fn pick_bulk_delete(s: &mut dyn SettingsHost, picked: Option<&str>, unused: &[Target], all: &[Target], active: &Option<String>, tx: &mut Tx) {
+fn pick_bulk_delete(
+    s: &mut dyn SettingsHost,
+    picked: Option<&str>,
+    unused: &[Target],
+    all: &[Target],
+    active: &Option<String>,
+    tx: &mut Tx,
+) {
     let (scope, targets) = match picked {
         Some("unused") => (Scope::Unused, unused.to_vec()),
         Some("all") => (Scope::All, all.to_vec()),
         _ => return,
     };
     tx.instant();
-    dispatch(s, Event::ConfirmOpened { scope, active: active.clone(), targets });
+    dispatch(
+        s,
+        Event::ConfirmOpened {
+            scope,
+            active: active.clone(),
+            targets,
+        },
+    );
 }
 
-fn toolbar<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, list: &[Worktree], active: Option<String>, filter: Option<Option<&str>>) -> El {
+fn toolbar<H: SettingsHost + PopupHost + 'static>(
+    s: &H,
+    p: &Pal,
+    list: &[Worktree],
+    active: Option<String>,
+    filter: Option<Option<&str>>,
+) -> El {
     let busy = s.settings_pages().worktrees.delete.busy();
     let all: Vec<Target> = list.iter().map(Worktree::target).collect();
-    let unused: Vec<Target> = list.iter().filter(|w| sessions_in(s, &w.dir).is_empty()).map(Worktree::target).collect();
+    let unused: Vec<Target> = list
+        .iter()
+        .filter(|w| sessions_in(s, &w.dir).is_empty())
+        .map(Worktree::target)
+        .collect();
     let open = s.popup().open_at("settings-workspaces-more");
     let dots = row()
         .key("settings-workspaces-more")
@@ -228,23 +326,59 @@ fn toolbar<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, list: &[Worktr
         .focus_default(p)
         .child(icon(&ic::OUTLINE_DOTS, 16.0).color(p.icon_muted));
     let dots = if busy {
-        dots.disabled(true).opacity(0.5).hit().cursor(rune::Cursor::NotAllowed)
+        dots.disabled(true)
+            .opacity(0.5)
+            .hit()
+            .cursor(rune::Cursor::NotAllowed)
     } else {
-        let dots = if open { dots.fill(p.pressed) } else { dots.hover(p.hover) };
-        dots.press(p.pressed).menu_button("settings-workspaces-more", move |s: &mut H, tx: &mut Tx| {
-            let mut menu = Menu::new(t!("common.moreOptions")).align(Align::End).gap(4.0);
-            if !unused.is_empty() {
-                menu = menu.item(Item::new("unused", t!("settings.workspaces.deleteWithoutSessions"))).separator();
-            }
-            menu = menu.item(Item::new("all", t!("settings.workspaces.deleteAll")).danger(true)).hug();
-            let (all, unused, active) = (all.clone(), unused.clone(), active.clone());
-            popup::open(s, menu, "settings-workspaces-more", tx, move |s: &mut H, picked, tx| pick_bulk_delete(s, picked, &unused, &all, &active, tx));
-        })
+        let dots = if open {
+            dots.fill(p.pressed)
+        } else {
+            dots.hover(p.hover)
+        };
+        dots.press(p.pressed).menu_button(
+            "settings-workspaces-more",
+            move |s: &mut H, tx: &mut Tx| {
+                let mut menu = Menu::new(t!("common.moreOptions"))
+                    .align(Align::End)
+                    .gap(4.0);
+                if !unused.is_empty() {
+                    menu = menu
+                        .item(Item::new(
+                            "unused",
+                            t!("settings.workspaces.deleteWithoutSessions"),
+                        ))
+                        .separator();
+                }
+                menu = menu
+                    .item(Item::new("all", t!("settings.workspaces.deleteAll")).danger(true))
+                    .hug();
+                let (all, unused, active) = (all.clone(), unused.clone(), active.clone());
+                popup::open(
+                    s,
+                    menu,
+                    "settings-workspaces-more",
+                    tx,
+                    move |s: &mut H, picked, tx| {
+                        pick_bulk_delete(s, picked, &unused, &all, &active, tx)
+                    },
+                );
+            },
+        )
     };
-    let count = text(opencode_i18n::plural!("settings.workspaces.count", list.len())).font(NAME).color(p.text);
+    let count = text(opencode_i18n::plural!(
+        "settings.workspaces.count",
+        list.len()
+    ))
+    .font(NAME)
+    .color(p.text);
     let filter_el = filter.and_then(|f| project_menu(s, p, f));
     if crate::rows_wrap() {
-        let mut actions = row().key("settings-workspaces-toolbar-actions").w_full().gap(4.0).center_y();
+        let mut actions = row()
+            .key("settings-workspaces-toolbar-actions")
+            .w_full()
+            .gap(4.0)
+            .center_y();
         if let Some(f) = filter_el {
             actions = actions.justify_between().child(f).child(dots);
         } else {
@@ -266,21 +400,38 @@ fn toolbar<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, list: &[Worktr
         .gap(16.0)
         .center_y()
         .child(count.grow(1.0).shrink().min_w(0.0))
-        .child(row().key("settings-workspaces-toolbar-actions").gap(4.0).center_y().children(filter_el).child(dots))
+        .child(
+            row()
+                .key("settings-workspaces-toolbar-actions")
+                .gap(4.0)
+                .center_y()
+                .children(filter_el)
+                .child(dots),
+        )
 }
 
 fn pick_project_filter(s: &mut dyn SettingsHost, picked: Option<&str>) {
     let Some(id) = picked else { return };
-    s.settings_pages_mut().worktrees.filter = if id == ALL { Filter::All } else { Filter::Project(id.to_owned()) };
+    s.settings_pages_mut().worktrees.filter = if id == ALL {
+        Filter::All
+    } else {
+        Filter::Project(id.to_owned())
+    };
 }
 
-fn project_menu<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, selected: Option<&str>) -> Option<El> {
+fn project_menu<H: SettingsHost + PopupHost + 'static>(
+    s: &H,
+    p: &Pal,
+    selected: Option<&str>,
+) -> Option<El> {
     let projects = with_worktrees(s);
     if projects.len() < 2 {
         return None;
     }
     let all = t!("settings.workspaces.filter.all").to_owned();
-    let label = selected.and_then(|id| projects.iter().find(|(p, _)| p == id)).map_or(all.clone(), |(_, name)| name.clone());
+    let label = selected
+        .and_then(|id| projects.iter().find(|(p, _)| p == id))
+        .map_or(all.clone(), |(_, name)| name.clone());
     let current = selected.unwrap_or(ALL).to_owned();
     let open = s.popup().open_at(FILTER);
     let b = row()
@@ -295,15 +446,38 @@ fn project_menu<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, selected:
         .max_w(192.0)
         .min_w(0.0)
         .focus_default(p)
-        .child(text(label).font(rune::TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04)).color(p.muted).truncate().shrink().min_w(0.0))
+        .child(
+            text(label)
+                .font(rune::TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04))
+                .color(p.muted)
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
         .child(icon(&ic::CHEVRON_DOWN, 16.0).color(p.icon_muted));
-    let b = if open { b.fill(p.pressed) } else { b.hover(p.hover) };
-    Some(b.press(p.pressed).menu_button(FILTER, move |s: &mut H, tx: &mut Tx| {
-        tx.instant();
-        let items = std::iter::once((ALL.to_owned(), all.clone())).chain(projects.iter().cloned()).map(|(id, name)| Item::new(id.clone(), name).checked(id == current));
-        let menu = Menu::new(t!("settings.tab.workspaces")).align(Align::End).gap(6.0).items(items).hug().min_width(160.0);
-        popup::open(s, menu, FILTER, tx, |s: &mut H, picked, _| pick_project_filter(s, picked));
-    }))
+    let b = if open {
+        b.fill(p.pressed)
+    } else {
+        b.hover(p.hover)
+    };
+    Some(
+        b.press(p.pressed)
+            .menu_button(FILTER, move |s: &mut H, tx: &mut Tx| {
+                tx.instant();
+                let items = std::iter::once((ALL.to_owned(), all.clone()))
+                    .chain(projects.iter().cloned())
+                    .map(|(id, name)| Item::new(id.clone(), name).checked(id == current));
+                let menu = Menu::new(t!("settings.tab.workspaces"))
+                    .align(Align::End)
+                    .gap(6.0)
+                    .items(items)
+                    .hug()
+                    .min_width(160.0);
+                popup::open(s, menu, FILTER, tx, |s: &mut H, picked, _| {
+                    pick_project_filter(s, picked)
+                });
+            }),
+    )
 }
 
 const FILTER: &str = "settings-workspaces-filter";
@@ -311,10 +485,25 @@ const ALL: &str = "workspaces-filter-all";
 
 fn open_delete_one(s: &mut dyn SettingsHost, active: Option<String>, target: Target, tx: &mut Tx) {
     tx.instant();
-    dispatch(s, Event::ConfirmOpened { scope: Scope::One, active, targets: vec![target] });
+    dispatch(
+        s,
+        Event::ConfirmOpened {
+            scope: Scope::One,
+            active,
+            targets: vec![target],
+        },
+    );
 }
 
-fn worktree_row<H: SettingsHost + 'static>(s: &H, p: &Pal, w: &Worktree, active: Option<&str>, followed: bool, divided: bool, filtered: bool) -> El {
+fn worktree_row<H: SettingsHost + 'static>(
+    s: &H,
+    p: &Pal,
+    w: &Worktree,
+    active: Option<&str>,
+    followed: bool,
+    divided: bool,
+    filtered: bool,
+) -> El {
     let linked = sessions_in(s, &w.dir);
     let machine = &s.settings_pages().worktrees.delete;
     let (deleting, collapsing) = machine.row(&w.key());
@@ -335,29 +524,66 @@ fn worktree_row<H: SettingsHost + 'static>(s: &H, p: &Pal, w: &Worktree, active:
     let target = w.target();
     let active_dir = active.map(str::to_owned);
     let delete = if busy {
-        delete.disabled(true).opacity(0.5).hit().cursor(rune::Cursor::NotAllowed)
+        delete
+            .disabled(true)
+            .opacity(0.5)
+            .hit()
+            .cursor(rune::Cursor::NotAllowed)
     } else {
-        delete.hover(p.hover).press(p.pressed).on_press_tx(move |s: &mut H, tx: &mut Tx| open_delete_one(s, active_dir.clone(), target.clone(), tx))
+        delete
+            .hover(p.hover)
+            .press(p.pressed)
+            .on_press_tx(move |s: &mut H, tx: &mut Tx| {
+                open_delete_one(s, active_dir.clone(), target.clone(), tx)
+            })
     };
     let meta = if filtered {
-        row().child(text(opencode_i18n::plural!("settings.workspaces.sessions.filtered", linked.len())).font(BODY).color(p.faint))
+        row().child(
+            text(opencode_i18n::plural!(
+                "settings.workspaces.sessions.filtered",
+                linked.len()
+            ))
+            .font(BODY)
+            .color(p.faint),
+        )
     } else {
-        let label = opencode_i18n::plural!("settings.workspaces.sessions", linked.len(), project = w.name);
-        let (before, after) = label.rfind(&w.name).map_or((label.as_str(), ""), |at| (&label[..at], &label[at + w.name.len()..]));
+        let label = opencode_i18n::plural!(
+            "settings.workspaces.sessions",
+            linked.len(),
+            project = w.name
+        );
+        let (before, after) = label.rfind(&w.name).map_or((label.as_str(), ""), |at| {
+            (&label[..at], &label[at + w.name.len()..])
+        });
         row()
             .gap(0.0)
-            .children((!before.is_empty()).then(|| text(before.to_owned()).font(BODY).color(p.faint)))
-            .children(label.rfind(&w.name).map(|_| text(w.name.clone()).font(BODY).color(p.muted)))
+            .children(
+                (!before.is_empty()).then(|| text(before.to_owned()).font(BODY).color(p.faint)),
+            )
+            .children(
+                label
+                    .rfind(&w.name)
+                    .map(|_| text(w.name.clone()).font(BODY).color(p.muted)),
+            )
             .children((!after.is_empty()).then(|| text(after.to_owned()).font(BODY).color(p.faint)))
     };
     let compact = crate::rows_wrap();
     let folder = text(w.dir.clone())
         .font(BODY)
         .color(p.text)
-        .spans(vec![rune::Span::new(parent.len(), w.dir.len()).weight(530.0)])
+        .spans(vec![
+            rune::Span::new(parent.len(), w.dir.len()).weight(530.0),
+        ])
         .shrink()
         .min_w(0.0);
-    let folder = if compact { folder.wrap_anywhere() } else { folder.truncate().help_when_truncated(w.dir.clone()).help_above() };
+    let folder = if compact {
+        folder.wrap_anywhere()
+    } else {
+        folder
+            .truncate()
+            .help_when_truncated(w.dir.clone())
+            .help_above()
+    };
     let faint = |words: String| text(words).font(ACTIVE).color(p.faint);
     let now_ms = s.now_ms();
     let status = if compact {
@@ -385,8 +611,22 @@ fn worktree_row<H: SettingsHost + 'static>(s: &H, p: &Pal, w: &Worktree, active:
                 .w_full()
                 .gap(20.0)
                 .items_start()
-                .child(col().grow(1.0).shrink().min_w(0.0).gap(8.0).child(row().w_full().min_w(0.0).child(folder)).child(meta))
-                .child(row().gap(12.0).center_y().children(status).children((!deleting).then_some(delete))),
+                .child(
+                    col()
+                        .grow(1.0)
+                        .shrink()
+                        .min_w(0.0)
+                        .gap(8.0)
+                        .child(row().w_full().min_w(0.0).child(folder))
+                        .child(meta),
+                )
+                .child(
+                    row()
+                        .gap(12.0)
+                        .center_y()
+                        .children(status)
+                        .children((!deleting).then_some(delete)),
+                ),
         );
     if !linked.is_empty() {
         r = r.child(sessions(now_ms, p, &linked));
@@ -411,8 +651,16 @@ fn worktree_row<H: SettingsHost + 'static>(s: &H, p: &Pal, w: &Worktree, active:
 fn sessions(now_ms: i64, p: &Pal, linked: &[&SessionInfo]) -> El {
     let n = linked.len();
     let rows = linked.iter().enumerate().map(|(i, x)| {
-        let time = (n > 1 && x.updated > 0).then(|| text(relative_time(now_ms, x.updated)).font(BODY).color(p.faint));
-        let title = if x.title.is_empty() { t!("rune.session.untitled").to_owned() } else { x.title.clone() };
+        let time = (n > 1 && x.updated > 0).then(|| {
+            text(relative_time(now_ms, x.updated))
+                .font(BODY)
+                .color(p.faint)
+        });
+        let title = if x.title.is_empty() {
+            t!("rune.session.untitled").to_owned()
+        } else {
+            x.title.clone()
+        };
         row()
             .key(format!("settings-worktree-session-{}", x.id))
             .w_full()
@@ -423,7 +671,15 @@ fn sessions(now_ms: i64, p: &Pal, linked: &[&SessionInfo]) -> El {
             .center_y()
             .border_sides([0.0, 0.0, if i + 1 < n { 0.5 } else { 0.0 }, 0.0], p.border)
             .border_layout()
-            .child(text(title).font(BODY).color(p.text).truncate().grow(1.0).shrink().min_w(0.0))
+            .child(
+                text(title)
+                    .font(BODY)
+                    .color(p.text)
+                    .truncate()
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0),
+            )
             .children(time)
     });
     col()
@@ -463,7 +719,13 @@ pub fn poll(s: &mut dyn SettingsHost, tx: &mut Tx) -> bool {
             .flat_map(|p| s.project_worktrees(&p.id, &p.directory))
             .map(|d| path::trim(&d).to_owned())
             .collect();
-        if s.settings_pages().worktrees.delete.removed.iter().any(|k| !keys.contains(k)) {
+        if s.settings_pages()
+            .worktrees
+            .delete
+            .removed
+            .iter()
+            .any(|k| !keys.contains(k))
+        {
             dispatch(s, Event::InventorySynced { keys });
         }
     }
@@ -472,7 +734,9 @@ pub fn poll(s: &mut dyn SettingsHost, tx: &mut Tx) -> bool {
         return false;
     }
     let st = &mut s.settings_pages_mut().worktrees;
-    let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut st.timers).into_iter().partition(|(at, _)| *at <= now);
+    let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut st.timers)
+        .into_iter()
+        .partition(|(at, _)| *at <= now);
     st.timers = later;
     if let Some(next) = st.timers.iter().map(|(at, _)| *at).min() {
         tx.wake_after(std::time::Duration::from_millis((next - now).max(0) as u64));
@@ -498,24 +762,39 @@ fn timer(s: &mut dyn SettingsHost, ms: i64, due: Due) {
 }
 
 fn stop(s: &mut dyn SettingsHost, due: Due) {
-    s.settings_pages_mut().worktrees.timers.retain(|(_, d)| *d != due);
+    s.settings_pages_mut()
+        .worktrees
+        .timers
+        .retain(|(_, d)| *d != due);
 }
 
 fn run(s: &mut dyn SettingsHost, effect: Effect) {
     match effect {
-        Effect::InspectRun { attempt, directory, project_worktree, active } => {
+        Effect::InspectRun {
+            attempt,
+            directory,
+            project_worktree,
+            active,
+        } => {
             timer(s, delete::INSPECT_TIMEOUT_MS, Due::Inspect(attempt));
             let linked = !sessions_in(s, &directory).is_empty();
-            s.spawn_job(SettingsJob::ActiveServer(SettingsRequest::InspectWorktree {
-                attempt,
-                directory,
-                project_worktree,
-                active,
-                linked,
-            }));
+            s.spawn_job(SettingsJob::ActiveServer(
+                SettingsRequest::InspectWorktree {
+                    attempt,
+                    directory,
+                    project_worktree,
+                    active,
+                    linked,
+                },
+            ));
         }
         Effect::InspectStop { attempt } => stop(s, Due::Inspect(attempt)),
-        Effect::DeleteRun { attempt, target, force, active } => {
+        Effect::DeleteRun {
+            attempt,
+            target,
+            force,
+            active,
+        } => {
             timer(s, delete::DELETE_TIMEOUT_MS, Due::Delete(attempt));
             let linked = !sessions_in(s, &target.directory).is_empty();
             s.spawn_job(SettingsJob::ActiveServer(SettingsRequest::DeleteWorktree {
@@ -531,7 +810,9 @@ fn run(s: &mut dyn SettingsHost, effect: Effect) {
         Effect::Finalize { target } => s.list_worktrees(&target.project),
         Effect::ToastSkipped { reason } => {
             let why = match reason {
-                Skip::Blocked(i) if i.active => t!("settings.workspaces.delete.blocked.active").to_owned(),
+                Skip::Blocked(i) if i.active => {
+                    t!("settings.workspaces.delete.blocked.active").to_owned()
+                }
                 Skip::Blocked(i) => messages(i).into_iter().next().unwrap_or_default(),
                 Skip::Failed(Some(m)) => m,
                 Skip::Failed(None) | Skip::TimedOut => t!("common.requestFailed").to_owned(),
@@ -566,14 +847,29 @@ pub(crate) fn inspect_on_server(
     linked: bool,
 ) -> Option<Inspection> {
     let loc = format!("location%5Bdirectory%5D={}", percent_encode(directory));
-    let listed = |v: Value| v.get("data").unwrap_or(&v).as_array().is_some_and(|a| !a.is_empty());
+    let listed = |v: Value| {
+        v.get("data")
+            .unwrap_or(&v)
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+    };
     let working = listed(srv.get(&format!("/api/vcs/status?{loc}")).ok()?);
     let branch = listed(srv.get(&format!("/api/vcs/diff?{loc}&mode=branch")).ok()?);
     // A worktree's repository lives in the project's checkout; without it git can't read the
     // worktree and status/diff above come back empty instead of failing (`workspaces.tsx:219-227`).
-    let checkout = match srv.get(&format!("/api/fs/list?{loc}&path={}", percent_encode(project_worktree))) {
+    let checkout = match srv.get(&format!(
+        "/api/fs/list?{loc}&path={}",
+        percent_encode(project_worktree)
+    )) {
         Ok(_) => true,
-        Err(e) if matches!(e.kind, opencode_kit::wire_error::WireKind::Status { status: 404, .. }) => false,
+        Err(e)
+            if matches!(
+                e.kind,
+                opencode_kit::wire_error::WireKind::Status { status: 404, .. }
+            ) =>
+        {
+            false
+        }
         Err(_) => return None,
     };
     Some(Inspection {
@@ -597,7 +893,11 @@ pub fn relative_time(now: i64, then: i64) -> String {
         _ if d < 7 => t!("common.time.daysAgo.short", count = d),
         _ => {
             let (at, today) = (rune::LocalTime::at(then), rune::LocalTime::at(now));
-            let style = if at.year == today.year { opencode_i18n::date::Style::MonthDay } else { opencode_i18n::date::Style::MonthDayYear };
+            let style = if at.year == today.year {
+                opencode_i18n::date::Style::MonthDay
+            } else {
+                opencode_i18n::date::Style::MonthDayYear
+            };
             opencode_i18n::date::format(style, opencode_ui::style::moment(at))
         }
     }

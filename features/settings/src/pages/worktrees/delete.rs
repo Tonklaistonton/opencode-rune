@@ -76,9 +76,19 @@ pub enum Phase {
     #[default]
     Idle,
     /// Delete all or Delete without sessions waits on its confirmation.
-    ConfirmingMany { attempt: u64, scope: Scope, active: Option<String>, targets: Vec<Target> },
+    ConfirmingMany {
+        attempt: u64,
+        scope: Scope,
+        active: Option<String>,
+        targets: Vec<Target>,
+    },
     /// One worktree's confirmation, checking it.
-    ConfirmingOne { attempt: u64, active: Option<String>, target: Target, preflight: Preflight },
+    ConfirmingOne {
+        attempt: u64,
+        active: Option<String>,
+        target: Target,
+        preflight: Preflight,
+    },
     Deleting(Run),
     Collapsing(Run),
 }
@@ -93,32 +103,81 @@ pub struct Machine {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
-    ConfirmOpened { scope: Scope, active: Option<String>, targets: Vec<Target> },
-    InspectSucceeded { attempt: u64, inspection: Inspection },
-    InspectFailed { attempt: u64 },
-    InspectTimedOut { attempt: u64 },
-    InspectRetried { attempt: u64 },
-    ConfirmCancelled { attempt: u64 },
-    ConfirmAccepted { attempt: u64 },
-    DeleteSucceeded { attempt: u64, target: Target },
-    DeleteSkipped { attempt: u64, reason: Skip },
-    DeleteTimedOut { attempt: u64 },
-    CollapseCompleted { attempt: u64 },
-    InventorySynced { keys: Vec<String> },
+    ConfirmOpened {
+        scope: Scope,
+        active: Option<String>,
+        targets: Vec<Target>,
+    },
+    InspectSucceeded {
+        attempt: u64,
+        inspection: Inspection,
+    },
+    InspectFailed {
+        attempt: u64,
+    },
+    InspectTimedOut {
+        attempt: u64,
+    },
+    InspectRetried {
+        attempt: u64,
+    },
+    ConfirmCancelled {
+        attempt: u64,
+    },
+    ConfirmAccepted {
+        attempt: u64,
+    },
+    DeleteSucceeded {
+        attempt: u64,
+        target: Target,
+    },
+    DeleteSkipped {
+        attempt: u64,
+        reason: Skip,
+    },
+    DeleteTimedOut {
+        attempt: u64,
+    },
+    CollapseCompleted {
+        attempt: u64,
+    },
+    InventorySynced {
+        keys: Vec<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
     /// Starts the check's timeout and reads git status and sessions.
-    InspectRun { attempt: u64, directory: String, project_worktree: String, active: Option<String> },
-    InspectStop { attempt: u64 },
+    InspectRun {
+        attempt: u64,
+        directory: String,
+        project_worktree: String,
+        active: Option<String>,
+    },
+    InspectStop {
+        attempt: u64,
+    },
     /// Starts the attempt's timeout, then checks (unless forced) and removes the worktree.
-    DeleteRun { attempt: u64, target: Target, force: bool, active: Option<String> },
-    DeleteTimerStop { attempt: u64 },
-    CollapseStart { attempt: u64 },
+    DeleteRun {
+        attempt: u64,
+        target: Target,
+        force: bool,
+        active: Option<String>,
+    },
+    DeleteTimerStop {
+        attempt: u64,
+    },
+    CollapseStart {
+        attempt: u64,
+    },
     /// Refreshes the inventories after a worktree went.
-    Finalize { target: Target },
-    ToastSkipped { reason: Skip },
+    Finalize {
+        target: Target,
+    },
+    ToastSkipped {
+        reason: Skip,
+    },
 }
 
 impl Machine {
@@ -129,7 +188,10 @@ impl Machine {
 
     /// Whether a confirmation modal is open.
     pub fn confirming(&self) -> bool {
-        matches!(self.phase, Phase::ConfirmingMany { .. } | Phase::ConfirmingOne { .. })
+        matches!(
+            self.phase,
+            Phase::ConfirmingMany { .. } | Phase::ConfirmingOne { .. }
+        )
     }
 
     /// Whether row `key` shows Deleting, and whether it is collapsing (`workspaceRowView`).
@@ -151,7 +213,9 @@ impl Machine {
                 Preflight::Failed => (false, true, false, None),
                 Preflight::Ready(i) => (false, false, true, Some(i)),
             },
-            Phase::Deleting(run) | Phase::Collapsing(run) => (false, false, false, run.confirmed.map(|c| c.1)),
+            Phase::Deleting(run) | Phase::Collapsing(run) => {
+                (false, false, false, run.confirmed.map(|c| c.1))
+            }
             _ => (false, false, false, None),
         }
     }
@@ -168,44 +232,160 @@ pub fn step(state: Machine, event: Event) -> (Machine, Vec<Effect>) {
         match &state.phase {
             Phase::Deleting(run) if run.attempt == *attempt => {}
             Phase::Collapsing(run) if run.attempt == *attempt => return (state, Vec::new()),
-            _ => return (state, vec![Effect::Finalize { target: target.clone() }]),
+            _ => {
+                return (
+                    state,
+                    vec![Effect::Finalize {
+                        target: target.clone(),
+                    }],
+                );
+            }
         }
     }
-    let Machine { phase, issued, removed } = state;
+    let Machine {
+        phase,
+        issued,
+        removed,
+    } = state;
     match phase {
         Phase::Idle => match event {
-            Event::ConfirmOpened { scope, active, targets } if !targets.is_empty() => {
+            Event::ConfirmOpened {
+                scope,
+                active,
+                targets,
+            } if !targets.is_empty() => {
                 let attempt = issued + 1;
                 if scope != Scope::One {
-                    return (Machine { phase: Phase::ConfirmingMany { attempt, scope, active, targets }, issued: attempt, removed }, Vec::new());
+                    return (
+                        Machine {
+                            phase: Phase::ConfirmingMany {
+                                attempt,
+                                scope,
+                                active,
+                                targets,
+                            },
+                            issued: attempt,
+                            removed,
+                        },
+                        Vec::new(),
+                    );
                 }
                 let check = attempt + 1;
                 let target = targets[0].clone();
-                let effect = Effect::InspectRun { attempt: check, directory: target.directory.clone(), project_worktree: target.project_worktree.clone(), active: active.clone() };
-                (Machine { phase: Phase::ConfirmingOne { attempt, active, target, preflight: Preflight::Checking { attempt: check } }, issued: check, removed }, vec![effect])
+                let effect = Effect::InspectRun {
+                    attempt: check,
+                    directory: target.directory.clone(),
+                    project_worktree: target.project_worktree.clone(),
+                    active: active.clone(),
+                };
+                (
+                    Machine {
+                        phase: Phase::ConfirmingOne {
+                            attempt,
+                            active,
+                            target,
+                            preflight: Preflight::Checking { attempt: check },
+                        },
+                        issued: check,
+                        removed,
+                    },
+                    vec![effect],
+                )
             }
-            _ => (Machine { phase: Phase::Idle, issued, removed }, Vec::new()),
+            _ => (
+                Machine {
+                    phase: Phase::Idle,
+                    issued,
+                    removed,
+                },
+                Vec::new(),
+            ),
         },
-        Phase::ConfirmingMany { attempt, scope, active, targets } => match event {
-            Event::ConfirmCancelled { attempt: a } if a == attempt => (Machine { phase: Phase::Idle, issued, removed }, Vec::new()),
+        Phase::ConfirmingMany {
+            attempt,
+            scope,
+            active,
+            targets,
+        } => match event {
+            Event::ConfirmCancelled { attempt: a } if a == attempt => (
+                Machine {
+                    phase: Phase::Idle,
+                    issued,
+                    removed,
+                },
+                Vec::new(),
+            ),
             Event::ConfirmAccepted { attempt: a } if a == attempt => {
                 let mut queue = targets.into_iter();
                 match queue.next() {
-                    Some(current) => start(issued, removed, false, active, current, queue.collect(), None),
-                    None => (Machine { phase: Phase::Idle, issued, removed }, Vec::new()),
+                    Some(current) => start(
+                        issued,
+                        removed,
+                        false,
+                        active,
+                        current,
+                        queue.collect(),
+                        None,
+                    ),
+                    None => (
+                        Machine {
+                            phase: Phase::Idle,
+                            issued,
+                            removed,
+                        },
+                        Vec::new(),
+                    ),
                 }
             }
-            _ => (Machine { phase: Phase::ConfirmingMany { attempt, scope, active, targets }, issued, removed }, Vec::new()),
+            _ => (
+                Machine {
+                    phase: Phase::ConfirmingMany {
+                        attempt,
+                        scope,
+                        active,
+                        targets,
+                    },
+                    issued,
+                    removed,
+                },
+                Vec::new(),
+            ),
         },
-        Phase::ConfirmingOne { attempt, active, target, preflight } => confirming_one(issued, removed, attempt, active, target, preflight, event),
+        Phase::ConfirmingOne {
+            attempt,
+            active,
+            target,
+            preflight,
+        } => confirming_one(issued, removed, attempt, active, target, preflight, event),
         Phase::Deleting(run) => match event {
             Event::DeleteSucceeded { attempt, .. } if attempt == run.attempt => {
                 let a = run.attempt;
-                (Machine { phase: Phase::Collapsing(run), issued, removed }, vec![Effect::DeleteTimerStop { attempt: a }, Effect::CollapseStart { attempt: a }])
+                (
+                    Machine {
+                        phase: Phase::Collapsing(run),
+                        issued,
+                        removed,
+                    },
+                    vec![
+                        Effect::DeleteTimerStop { attempt: a },
+                        Effect::CollapseStart { attempt: a },
+                    ],
+                )
             }
-            Event::DeleteSkipped { attempt, reason } if attempt == run.attempt => skip(issued, removed, run, reason),
-            Event::DeleteTimedOut { attempt } if attempt == run.attempt => skip(issued, removed, run, Skip::TimedOut),
-            _ => (Machine { phase: Phase::Deleting(run), issued, removed }, Vec::new()),
+            Event::DeleteSkipped { attempt, reason } if attempt == run.attempt => {
+                skip(issued, removed, run, reason)
+            }
+            Event::DeleteTimedOut { attempt } if attempt == run.attempt => {
+                skip(issued, removed, run, Skip::TimedOut)
+            }
+            _ => (
+                Machine {
+                    phase: Phase::Deleting(run),
+                    issued,
+                    removed,
+                },
+                Vec::new(),
+            ),
         },
         Phase::Collapsing(run) => match event {
             Event::CollapseCompleted { attempt } if attempt == run.attempt => {
@@ -216,7 +396,14 @@ pub fn step(state: Machine, event: Event) -> (Machine, Vec<Effect>) {
                 effects.insert(0, Effect::Finalize { target });
                 (next, effects)
             }
-            _ => (Machine { phase: Phase::Collapsing(run), issued, removed }, Vec::new()),
+            _ => (
+                Machine {
+                    phase: Phase::Collapsing(run),
+                    issued,
+                    removed,
+                },
+                Vec::new(),
+            ),
         },
     }
 }
@@ -231,13 +418,36 @@ fn confirming_one(
     preflight: Preflight,
     event: Event,
 ) -> (Machine, Vec<Effect>) {
-    let keep = |issued, removed, preflight| (Machine { phase: Phase::ConfirmingOne { attempt, active: active.clone(), target: target.clone(), preflight }, issued, removed }, Vec::new());
+    let keep = |issued, removed, preflight| {
+        (
+            Machine {
+                phase: Phase::ConfirmingOne {
+                    attempt,
+                    active: active.clone(),
+                    target: target.clone(),
+                    preflight,
+                },
+                issued,
+                removed,
+            },
+            Vec::new(),
+        )
+    };
     match (preflight, event) {
-        (Preflight::Checking { attempt: check }, Event::InspectSucceeded { attempt: a, inspection }) if a == check => {
+        (
+            Preflight::Checking { attempt: check },
+            Event::InspectSucceeded {
+                attempt: a,
+                inspection,
+            },
+        ) if a == check => {
             let (m, _) = keep(issued, removed, Preflight::Ready(inspection));
             (m, vec![Effect::InspectStop { attempt: check }])
         }
-        (Preflight::Checking { attempt: check }, Event::InspectFailed { attempt: a } | Event::InspectTimedOut { attempt: a }) if a == check => {
+        (
+            Preflight::Checking { attempt: check },
+            Event::InspectFailed { attempt: a } | Event::InspectTimedOut { attempt: a },
+        ) if a == check => {
             let (m, _) = keep(issued, removed, Preflight::Failed);
             (m, vec![Effect::InspectStop { attempt: check }])
         }
@@ -246,16 +456,36 @@ fn confirming_one(
                 Preflight::Checking { attempt } => vec![Effect::InspectStop { attempt }],
                 _ => Vec::new(),
             };
-            (Machine { phase: Phase::Idle, issued, removed }, stop)
+            (
+                Machine {
+                    phase: Phase::Idle,
+                    issued,
+                    removed,
+                },
+                stop,
+            )
         }
         (Preflight::Failed, Event::InspectRetried { attempt: a }) if a == attempt => {
             let check = issued + 1;
-            let effect = Effect::InspectRun { attempt: check, directory: target.directory.clone(), project_worktree: target.project_worktree.clone(), active: active.clone() };
+            let effect = Effect::InspectRun {
+                attempt: check,
+                directory: target.directory.clone(),
+                project_worktree: target.project_worktree.clone(),
+                active: active.clone(),
+            };
             let (m, _) = keep(check, removed, Preflight::Checking { attempt: check });
             (m, vec![effect])
         }
         (Preflight::Ready(inspection), Event::ConfirmAccepted { attempt: a }) if a == attempt => {
-            start(issued, removed, true, active.clone(), target.clone(), Vec::new(), Some((attempt, inspection)))
+            start(
+                issued,
+                removed,
+                true,
+                active.clone(),
+                target.clone(),
+                Vec::new(),
+                Some((attempt, inspection)),
+            )
         }
         (preflight, _) => keep(issued, removed, preflight),
     }
@@ -271,22 +501,59 @@ fn start(
     confirmed: Option<(u64, Inspection)>,
 ) -> (Machine, Vec<Effect>) {
     let attempt = issued + 1;
-    let effect = Effect::DeleteRun { attempt, target: current.clone(), force, active: active.clone() };
-    (Machine { phase: Phase::Deleting(Run { attempt, force, active, current, queue, confirmed }), issued: attempt, removed }, vec![effect])
+    let effect = Effect::DeleteRun {
+        attempt,
+        target: current.clone(),
+        force,
+        active: active.clone(),
+    };
+    (
+        Machine {
+            phase: Phase::Deleting(Run {
+                attempt,
+                force,
+                active,
+                current,
+                queue,
+                confirmed,
+            }),
+            issued: attempt,
+            removed,
+        },
+        vec![effect],
+    )
 }
 
 fn advance(issued: u64, removed: BTreeSet<String>, run: Run) -> (Machine, Vec<Effect>) {
     let mut queue = run.queue.into_iter();
     match queue.next() {
-        Some(current) => start(issued, removed, run.force, run.active, current, queue.collect(), None),
-        None => (Machine { phase: Phase::Idle, issued, removed }, Vec::new()),
+        Some(current) => start(
+            issued,
+            removed,
+            run.force,
+            run.active,
+            current,
+            queue.collect(),
+            None,
+        ),
+        None => (
+            Machine {
+                phase: Phase::Idle,
+                issued,
+                removed,
+            },
+            Vec::new(),
+        ),
     }
 }
 
 fn skip(issued: u64, removed: BTreeSet<String>, run: Run, reason: Skip) -> (Machine, Vec<Effect>) {
     let attempt = run.attempt;
     let (next, effects) = advance(issued, removed, run);
-    let mut all = vec![Effect::DeleteTimerStop { attempt }, Effect::ToastSkipped { reason }];
+    let mut all = vec![
+        Effect::DeleteTimerStop { attempt },
+        Effect::ToastSkipped { reason },
+    ];
     all.extend(effects);
     (next, all)
 }

@@ -26,15 +26,24 @@ impl NavMode {
     pub const ALL: [Self; 2] = [Self::Tabs, Self::Sessions];
 
     pub fn name(self) -> &'static str {
-        match self { Self::Tabs => "tabs", Self::Sessions => "sessions" }
+        match self {
+            Self::Tabs => "tabs",
+            Self::Sessions => "sessions",
+        }
     }
 
     pub fn label(self) -> &'static str {
-        match self { Self::Tabs => t!("navigation.setting.mode.tabs"), Self::Sessions => t!("navigation.setting.mode.sessions") }
+        match self {
+            Self::Tabs => t!("navigation.setting.mode.tabs"),
+            Self::Sessions => t!("navigation.setting.mode.sessions"),
+        }
     }
 
     pub fn parse(v: Option<&str>) -> Self {
-        match v { Some("sessions") => Self::Sessions, _ => Self::Tabs }
+        match v {
+            Some("sessions") => Self::Sessions,
+            _ => Self::Tabs,
+        }
     }
 }
 
@@ -49,15 +58,24 @@ impl TabPosition {
     pub const ALL: [Self; 2] = [Self::Top, Self::Side];
 
     pub fn name(self) -> &'static str {
-        match self { Self::Top => "top", Self::Side => "side" }
+        match self {
+            Self::Top => "top",
+            Self::Side => "side",
+        }
     }
 
     pub fn label(self) -> &'static str {
-        match self { Self::Top => t!("navigation.setting.tabPosition.top"), Self::Side => t!("navigation.setting.tabPosition.side") }
+        match self {
+            Self::Top => t!("navigation.setting.tabPosition.top"),
+            Self::Side => t!("navigation.setting.tabPosition.side"),
+        }
     }
 
     pub fn parse(v: Option<&str>) -> Self {
-        match v { Some("top") => Self::Top, _ => Self::Side }
+        match v {
+            Some("top") => Self::Top,
+            _ => Self::Side,
+        }
     }
 }
 
@@ -114,7 +132,11 @@ impl RowDetails {
     pub const ALL: [Self; 3] = [Self::Compact, Self::Detailed, Self::Custom];
 
     pub fn name(self) -> &'static str {
-        match self { Self::Compact => "compact", Self::Detailed => "detailed", Self::Custom => "custom" }
+        match self {
+            Self::Compact => "compact",
+            Self::Detailed => "detailed",
+            Self::Custom => "custom",
+        }
     }
 
     pub fn label(self) -> &'static str {
@@ -126,7 +148,11 @@ impl RowDetails {
     }
 
     pub fn parse(v: Option<&str>) -> Self {
-        match v { Some("detailed") => Self::Detailed, Some("custom") => Self::Custom, _ => Self::Compact }
+        match v {
+            Some("detailed") => Self::Detailed,
+            Some("custom") => Self::Custom,
+            _ => Self::Compact,
+        }
     }
 }
 
@@ -183,7 +209,12 @@ pub enum RowAction {
 }
 
 impl RowAction {
-    pub const ALL: [Self; 4] = [Self::Archive, Self::Pin, Self::MarkRead, Self::HideUntilReply];
+    pub const ALL: [Self; 4] = [
+        Self::Archive,
+        Self::Pin,
+        Self::MarkRead,
+        Self::HideUntilReply,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -216,7 +247,10 @@ impl RowAction {
 
 /// Normalizes row actions to canonical `ROW_ACTIONS` order, deduplicated (`settings/model.tsx:420`).
 pub fn normalize_row_actions(actions: &[RowAction]) -> Vec<RowAction> {
-    RowAction::ALL.into_iter().filter(|a| actions.contains(a)).collect()
+    RowAction::ALL
+        .into_iter()
+        .filter(|a| actions.contains(a))
+        .collect()
 }
 
 /// Toggles `action` in `list`, preserving canonical `ROW_ACTIONS` order (`row-actions.tsx:8-14`).
@@ -227,7 +261,10 @@ pub fn toggle_row_action(list: &[RowAction], action: RowAction, on: bool) -> Vec
     if !on {
         return list.iter().copied().filter(|&a| a != action).collect();
     }
-    RowAction::ALL.into_iter().filter(|&a| a == action || list.contains(&a)).collect()
+    RowAction::ALL
+        .into_iter()
+        .filter(|&a| a == action || list.contains(&a))
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -242,7 +279,11 @@ impl AutoArchive {
     pub const ALL: [Self; 3] = [Self::Never, Self::Days7, Self::Days30];
 
     pub fn name(self) -> &'static str {
-        match self { Self::Never => "never", Self::Days7 => "7", Self::Days30 => "30" }
+        match self {
+            Self::Never => "never",
+            Self::Days7 => "7",
+            Self::Days30 => "30",
+        }
     }
 
     pub fn label(self) -> &'static str {
@@ -254,7 +295,11 @@ impl AutoArchive {
     }
 
     pub fn parse(v: Option<&str>) -> Self {
-        match v { Some("7") => Self::Days7, Some("30") => Self::Days30, _ => Self::Never }
+        match v {
+            Some("7") => Self::Days7,
+            Some("30") => Self::Days30,
+            _ => Self::Never,
+        }
     }
 }
 
@@ -306,7 +351,10 @@ impl NavigationSettings {
     }
 
     pub fn to_json(&self) -> Value {
-        let actions: Vec<&str> = normalize_row_actions(&self.row_actions).into_iter().map(RowAction::name).collect();
+        let actions: Vec<&str> = normalize_row_actions(&self.row_actions)
+            .into_iter()
+            .map(RowAction::name)
+            .collect();
         let mut obj = json!({
             "enabled": self.enabled,
             "seeded": self.seeded,
@@ -334,7 +382,13 @@ impl NavigationSettings {
         }
         let actions = v["rowActions"]
             .as_array()
-            .map(|a| normalize_row_actions(&a.iter().filter_map(|x| RowAction::parse(x.as_str()?)).collect::<Vec<_>>()))
+            .map(|a| {
+                normalize_row_actions(
+                    &a.iter()
+                        .filter_map(|x| RowAction::parse(x.as_str()?))
+                        .collect::<Vec<_>>(),
+                )
+            })
             .unwrap_or(d.row_actions);
         Self {
             enabled: v["enabled"].as_bool().unwrap_or(d.enabled),
@@ -348,7 +402,9 @@ impl NavigationSettings {
             row_actions: actions,
             subagents: v["subagents"].as_bool().unwrap_or(d.subagents),
             archived: v["archived"].as_bool().unwrap_or(d.archived),
-            running_at_bottom: v["runningAtBottom"].as_bool().unwrap_or(d.running_at_bottom),
+            running_at_bottom: v["runningAtBottom"]
+                .as_bool()
+                .unwrap_or(d.running_at_bottom),
             auto_archive: AutoArchive::parse(v["autoArchive"].as_str()),
         }
     }
@@ -368,7 +424,11 @@ pub fn seed(
     if sidebar_organize.effective() == Organize::Consolidated {
         if prototype_navigation == Navigation::Tabs {
             next.mode = NavMode::Tabs;
-            next.tab_position = if tab_layout == TabLayout::Horizontal { TabPosition::Top } else { TabPosition::Side };
+            next.tab_position = if tab_layout == TabLayout::Horizontal {
+                TabPosition::Top
+            } else {
+                TabPosition::Side
+            };
         } else {
             next.mode = NavMode::Sessions;
             next.group_by = match prototype_grouping {

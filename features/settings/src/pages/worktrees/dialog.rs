@@ -4,11 +4,11 @@
 
 use opencode_i18n::t;
 use opencode_kit::path;
+use opencode_ui::focus::FocusExt;
+use opencode_ui::palette::{Elevate as _, Pal, kit};
 use opencode_ui::widgets::{self, DialogSize, Fit, dialog_window, sized};
 use rune::{Color, Cx, El, TextStyle, Tx, col, el, row, spacer, text};
 use rune_kit::ButtonVariant;
-use opencode_ui::focus::FocusExt;
-use opencode_ui::palette::{Elevate as _, Pal, kit};
 
 use super::delete::{Event, Phase, Scope};
 use super::{dispatch, messages};
@@ -38,7 +38,12 @@ fn accept_confirm(s: &mut dyn SettingsHost, attempt: u64, tx: &mut Tx) {
 pub fn dialog<H: SettingsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> {
     let machine = &s.settings_pages().worktrees.delete;
     let (attempt, title, lines, retry, can_delete, label) = match &machine.phase {
-        Phase::ConfirmingMany { attempt, scope, targets, .. } => {
+        Phase::ConfirmingMany {
+            attempt,
+            scope,
+            targets,
+            ..
+        } => {
             let n = targets.len();
             let (title, confirmation, warning) = match scope {
                 Scope::Unused => (
@@ -52,16 +57,41 @@ pub fn dialog<H: SettingsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> 
                     t!("settings.workspaces.deleteAll.warning"),
                 ),
             };
-            let lines = col().gap(8.0).w_full().child(body(p, confirmation)).child(body(p, warning.to_owned()));
-            (*attempt, title.to_owned(), lines, false, true, t!("settings.workspaces.delete.button"))
+            let lines = col()
+                .gap(8.0)
+                .w_full()
+                .child(body(p, confirmation))
+                .child(body(p, warning.to_owned()));
+            (
+                *attempt,
+                title.to_owned(),
+                lines,
+                false,
+                true,
+                t!("settings.workspaces.delete.button"),
+            )
         }
-        Phase::ConfirmingOne { attempt, target, .. } => {
+        Phase::ConfirmingOne {
+            attempt, target, ..
+        } => {
             let (checking, failed, can_delete, inspection) = machine.confirm_view();
-            let found = if failed { vec![t!("workspace.status.error").to_owned()] } else { inspection.map(messages).unwrap_or_default() };
+            let found = if failed {
+                vec![t!("workspace.status.error").to_owned()]
+            } else {
+                inspection.map(messages).unwrap_or_default()
+            };
             let folder = col()
                 .gap(4.0)
                 .w_full()
-                .child(text(if checking { t!("workspace.status.checking") } else { t!("workspace.delete.location") }).font(widgets::BODY).color(p.faint))
+                .child(
+                    text(if checking {
+                        t!("workspace.status.checking")
+                    } else {
+                        t!("workspace.delete.location")
+                    })
+                    .font(widgets::BODY)
+                    .color(p.faint),
+                )
                 .child(
                     row().w_full().child(
                         col()
@@ -71,7 +101,18 @@ pub fn dialog<H: SettingsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> 
                             .py(2.0)
                             .radius(4.0)
                             .fill(p.text.alpha(p.text.a * 0.08))
-                            .child(text(target.directory.chars().flat_map(|c| [c, '\u{200b}']).collect::<String>()).font(FOLDER).color(p.text).wrap()),
+                            .child(
+                                text(
+                                    target
+                                        .directory
+                                        .chars()
+                                        .flat_map(|c| [c, '\u{200b}'])
+                                        .collect::<String>(),
+                                )
+                                .font(FOLDER)
+                                .color(p.text)
+                                .wrap(),
+                            ),
                     ),
                 );
             let lines = col()
@@ -81,7 +122,14 @@ pub fn dialog<H: SettingsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> 
                 .child(body(p, t!("settings.workspaces.delete.warning").to_owned()))
                 .children(found.into_iter().map(|m| body(p, m)));
             let name = path::basename(&target.directory).to_owned();
-            (*attempt, t!("workspace.delete.confirm", name = name), lines, failed, can_delete, t!("workspace.delete.button"))
+            (
+                *attempt,
+                t!("workspace.delete.confirm", name = name),
+                lines,
+                failed,
+                can_delete,
+                t!("workspace.delete.button"),
+            )
         }
         _ => return Vec::new(),
     };
@@ -97,13 +145,19 @@ pub fn dialog<H: SettingsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> 
             .build(k)
             .key("worktree-delete-retry")
     });
-    let delete = opencode_ui::widgets::not_allowed(widgets::button(label, ButtonVariant::Danger)
-        .disabled(!can_delete)
-        .on_press_tx(move |s: &mut H, tx: &mut Tx| accept_confirm(s, attempt, tx))
-        .build(k)
-        .key("worktree-delete-confirm"), !can_delete);
+    let delete = opencode_ui::widgets::not_allowed(
+        widgets::button(label, ButtonVariant::Danger)
+            .disabled(!can_delete)
+            .on_press_tx(move |s: &mut H, tx: &mut Tx| accept_confirm(s, attempt, tx))
+            .build(k)
+            .key("worktree-delete-confirm"),
+        !can_delete,
+    );
     let delete = if p.dark && p.theme == 0 && can_delete {
-        delete.fill(opencode_ui::palette::flat(Color::WHITE.alpha(0.06), p.layer1))
+        delete.fill(opencode_ui::palette::flat(
+            Color::WHITE.alpha(0.06),
+            p.layer1,
+        ))
     } else {
         delete
     };
@@ -116,10 +170,34 @@ pub fn dialog<H: SettingsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> 
                 .w_full()
                 .padding(16.0)
                 .items_start()
-                .child(col().grow(1.0).shrink().min_w(0.0).gap(4.0).child(text(title.clone()).font(TITLE).color(p.text).wrap().w_full()).child(lines))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .shrink()
+                        .min_w(0.0)
+                        .gap(4.0)
+                        .child(
+                            text(title.clone())
+                                .font(TITLE)
+                                .color(p.text)
+                                .wrap()
+                                .w_full(),
+                        )
+                        .child(lines),
+                )
                 .child(close::<H>(p, attempt)),
         )
-        .child(row().key("worktree-delete-footer").w_full().padding(16.0).gap(8.0).child(spacer()).child(cancel).children(again).child(delete));
+        .child(
+            row()
+                .key("worktree-delete-footer")
+                .w_full()
+                .padding(16.0)
+                .gap(8.0)
+                .child(spacer())
+                .child(cancel)
+                .children(again)
+                .child(delete),
+        );
     let card = col()
         .key("worktree-delete-card")
         .role("dialog")
@@ -127,9 +205,16 @@ pub fn dialog<H: SettingsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> 
         .radius(12.0)
         .fill(p.layer1)
         .elevate(p.overlay)
-        .modal_tx(true, move |s: &mut H, tx: &mut Tx| cancel_confirm(s, attempt, tx))
+        .modal_tx(true, move |s: &mut H, tx: &mut Tx| {
+            cancel_confirm(s, attempt, tx)
+        })
         .child(inner);
-    let card = sized(card, DialogSize::Normal, Fit::Content, dialog_window(cx, s.zoom()));
+    let card = sized(
+        card,
+        DialogSize::Normal,
+        Fit::Content,
+        dialog_window(cx, s.zoom()),
+    );
     widgets::modal("worktree-delete", p, card, None)
 }
 
@@ -150,5 +235,9 @@ fn close<H: SettingsHost + 'static>(p: &Pal, attempt: u64) -> El {
 }
 
 fn body(p: &Pal, words: String) -> El {
-    text(words).font(widgets::BODY).color(p.muted).wrap().w_full()
+    text(words)
+        .font(widgets::BODY)
+        .color(p.muted)
+        .wrap()
+        .w_full()
 }

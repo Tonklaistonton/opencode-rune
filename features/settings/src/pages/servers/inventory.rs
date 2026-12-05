@@ -5,12 +5,16 @@ use opencode_kit::servers::{HttpBase, ServerKey};
 use opencode_servers::ServerConn;
 use opencode_servers::settings::{self, Input};
 
-pub use crate::host::{ServerEntry as Server, ServerKind as Kind};
 use crate::host::SettingsHost;
+pub use crate::host::{ServerEntry as Server, ServerKind as Kind};
 
 /// Fallback entry representing the local sidecar server when a minimal host lists none.
 pub(crate) fn fallback_own() -> Server {
-    let conn = ServerConn::Sidecar { http: HttpBase::new(""), display_name: None, label: None };
+    let conn = ServerConn::Sidecar {
+        http: HttpBase::new(""),
+        display_name: None,
+        label: None,
+    };
     let availability = settings::availability(Input {
         connection: Some(&conn),
         source: None,
@@ -20,7 +24,9 @@ pub(crate) fn fallback_own() -> Server {
     Server {
         key: ServerKey::sidecar(),
         name: opencode_i18n::t!("server.thisComputer").to_owned(),
-        kind: Kind::Own { address: String::new() },
+        kind: Kind::Own {
+            address: String::new(),
+        },
         connection: Some(conn),
         health: None,
         availability,

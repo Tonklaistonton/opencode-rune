@@ -4,16 +4,21 @@
 //! Collapse; Timeline width; Background activity; and Changed files.
 
 use opencode_i18n::t;
+use opencode_runtime::detail::{
+    Activity, Category, Detail, PRESETS, Placement, preset_description,
+};
 use opencode_ui::focus::FocusExt;
+use opencode_ui::palette::{Elevate as _, Pal};
 use opencode_ui::popup::PopupHost;
 use rune::{Color, Drag, El, Key, KeyEvent, Phase, Span, TextStyle, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
-use opencode_runtime::detail::{Activity, Category, Detail, PRESETS, Placement, preset_description};
-use opencode_ui::palette::{Elevate as _, Pal};
 
 use super::choice;
 use crate::host::SettingsHost;
-use crate::{BackgroundActivity, Choice as _, FileLinks, TimelineWidth, change_settings, list, neutral_lift, set_fold_user, setting, switch};
+use crate::{
+    BackgroundActivity, Choice as _, FileLinks, TimelineWidth, change_settings, list, neutral_lift,
+    set_fold_user, setting, switch,
+};
 
 const BODY: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
 const LINE: TextStyle = TextStyle::new(13.0, 440.0).lh(16.0).tracking(-0.04);
@@ -47,7 +52,11 @@ impl Advanced {
     }
 
     fn toggle(&mut self, custom: bool) {
-        *self = if self.open(custom) { Self::Closed } else { Self::Open };
+        *self = if self.open(custom) {
+            Self::Closed
+        } else {
+            Self::Open
+        };
     }
 }
 
@@ -56,7 +65,9 @@ fn pick_width(s: &mut dyn SettingsHost, id: &str, _tx: &mut Tx) {
 }
 
 fn pick_background_activity(s: &mut dyn SettingsHost, id: &str, _tx: &mut Tx) {
-    change_settings(s, |x| x.background_activity = BackgroundActivity::parse(Some(id)));
+    change_settings(s, |x| {
+        x.background_activity = BackgroundActivity::parse(Some(id))
+    });
 }
 
 fn pick_file_links(s: &mut dyn SettingsHost, id: &str, _tx: &mut Tx) {
@@ -77,7 +88,9 @@ fn toggle_wrap_code_blocks(s: &mut dyn SettingsHost) {
 }
 
 fn toggle_scroll_to_bottom_on_submit(s: &mut dyn SettingsHost) {
-    change_settings(s, |x| x.scroll_to_bottom_on_submit = !x.scroll_to_bottom_on_submit);
+    change_settings(s, |x| {
+        x.scroll_to_bottom_on_submit = !x.scroll_to_bottom_on_submit
+    });
 }
 
 fn drag_scale(s: &mut dyn SettingsHost, g: &Drag, tx: &mut Tx) {
@@ -86,7 +99,11 @@ fn drag_scale(s: &mut dyn SettingsHost, g: &Drag, tx: &mut Tx) {
     }
     tx.instant();
     let x = ((g.x - 8.0) / (g.w - 16.0).max(1.0)).clamp(0.0, 1.0);
-    let x = if opencode_i18n::direction() == opencode_i18n::Direction::Rtl { 1.0 - x } else { x };
+    let x = if opencode_i18n::direction() == opencode_i18n::Direction::Rtl {
+        1.0 - x
+    } else {
+        x
+    };
     set_stop(s, (x * (STOPS - 1) as f32).round() as usize);
 }
 
@@ -126,20 +143,39 @@ fn toggle_category_visibility(s: &mut dyn SettingsHost, c: Category, tx: &mut Tx
 
 fn toggle_category_grouped(s: &mut dyn SettingsHost, c: Category) {
     let v = s.settings().timeline_detail.get(c);
-    let placement = if v.placement == Placement::Grouped { Placement::Separate } else { Placement::Grouped };
+    let placement = if v.placement == Placement::Grouped {
+        Placement::Separate
+    } else {
+        Placement::Grouped
+    };
     change_settings(s, |x| x.timeline_detail.set(c, Activity { placement, ..v }));
 }
 
 fn toggle_category_collapsed(s: &mut dyn SettingsHost, c: Category) {
     let v = s.settings().timeline_detail.get(c);
-    change_settings(s, |x| x.timeline_detail.set(c, Activity { expanded: !v.expanded, ..v }));
+    change_settings(s, |x| {
+        x.timeline_detail.set(
+            c,
+            Activity {
+                expanded: !v.expanded,
+                ..v
+            },
+        )
+    });
 }
 
 /// The section: its title over the preference rows.
 pub fn section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     let st = s.settings();
     let mut rows = vec![
-        ("settings-timeline-detail", col().key("setting-settings-timeline-detail").w_full().py(20.0).child(detail(s, p))),
+        (
+            "settings-timeline-detail",
+            col()
+                .key("setting-settings-timeline-detail")
+                .w_full()
+                .py(20.0)
+                .child(detail(s, p)),
+        ),
         (
             "settings-timeline-width",
             setting(
@@ -147,7 +183,14 @@ pub fn section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
                 "settings-timeline-width",
                 t!("settings.timeline.row.width.title"),
                 t!("settings.timeline.row.width.description"),
-                choice(s, p, "settings-timeline-width-select", t!("settings.timeline.row.width.title"), st.timeline_width, pick_width),
+                choice(
+                    s,
+                    p,
+                    "settings-timeline-width-select",
+                    t!("settings.timeline.row.width.title"),
+                    st.timeline_width,
+                    pick_width,
+                ),
             ),
         ),
         (
@@ -157,7 +200,14 @@ pub fn section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
                 "settings-background-activity",
                 t!("settings.timeline.row.backgroundActivity.title"),
                 t!("settings.timeline.row.backgroundActivity.description"),
-                choice(s, p, "settings-background-activity-select", t!("settings.timeline.row.backgroundActivity.title"), st.background_activity, pick_background_activity),
+                choice(
+                    s,
+                    p,
+                    "settings-background-activity-select",
+                    t!("settings.timeline.row.backgroundActivity.title"),
+                    st.background_activity,
+                    pick_background_activity,
+                ),
             ),
         ),
         (
@@ -167,7 +217,9 @@ pub fn section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
                 "settings-fold-user-messages",
                 t!("settings.timeline.row.foldUserMessages.title"),
                 t!("settings.timeline.row.foldUserMessages.description"),
-                switch(p, "fold-user-switch", st.fold_user).label_static(t!("settings.timeline.row.foldUserMessages.title")).on_press(|s: &mut H| toggle_fold_user(s)),
+                switch(p, "fold-user-switch", st.fold_user)
+                    .label_static(t!("settings.timeline.row.foldUserMessages.title"))
+                    .on_press(|s: &mut H| toggle_fold_user(s)),
             ),
         ),
         (
@@ -177,7 +229,8 @@ pub fn section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
                 "settings-show-turn-diffs",
                 t!("settings.timeline.row.turnDiffs.title"),
                 t!("settings.timeline.row.turnDiffs.description"),
-                switch(p, "turn-diffs-switch", st.turn_diffs).on_press(|s: &mut H| toggle_turn_diffs(s)),
+                switch(p, "turn-diffs-switch", st.turn_diffs)
+                    .on_press(|s: &mut H| toggle_turn_diffs(s)),
             ),
         ),
         (
@@ -199,9 +252,15 @@ pub fn section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
                 "settings-scroll-to-bottom-on-submit",
                 t!("rune.settings.timeline.row.scrollToBottomOnSubmit.title"),
                 t!("rune.settings.timeline.row.scrollToBottomOnSubmit.description"),
-                switch(p, "scroll-to-bottom-on-submit-switch", st.scroll_to_bottom_on_submit)
-                    .label_static(t!("rune.settings.timeline.row.scrollToBottomOnSubmit.title"))
-                    .on_press(|s: &mut H| toggle_scroll_to_bottom_on_submit(s)),
+                switch(
+                    p,
+                    "scroll-to-bottom-on-submit-switch",
+                    st.scroll_to_bottom_on_submit,
+                )
+                .label_static(t!(
+                    "rune.settings.timeline.row.scrollToBottomOnSubmit.title"
+                ))
+                .on_press(|s: &mut H| toggle_scroll_to_bottom_on_submit(s)),
             ),
         ),
     ];
@@ -214,12 +273,24 @@ pub fn section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
                 "settings-file-links",
                 t!("rune.settings.timeline.row.fileLinks.title"),
                 t!("rune.settings.timeline.row.fileLinks.description"),
-                choice(s, p, "settings-file-links-select", t!("rune.settings.timeline.row.fileLinks.title"), st.file_links, pick_file_links),
+                choice(
+                    s,
+                    p,
+                    "settings-file-links-select",
+                    t!("rune.settings.timeline.row.fileLinks.title"),
+                    st.file_links,
+                    pick_file_links,
+                ),
             ),
         ));
     }
     let rows = super::rows(s, p, 20.0, rows);
-    super::section(p, "settings-timeline-section", Some(t!("settings.timeline.title")), list(p, "settings-timeline-list", rows))
+    super::section(
+        p,
+        "settings-timeline-section",
+        Some(t!("settings.timeline.title")),
+        list(p, "settings-timeline-list", rows),
+    )
 }
 
 fn stop(d: &Detail) -> usize {
@@ -229,12 +300,24 @@ fn stop(d: &Detail) -> usize {
 fn detail<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
     let d = s.settings().timeline_detail;
     let preset = d.preset();
-    let (id, name) = preset.map_or(("custom", t!("settings.timeline.custom")), |i| (PRESETS[i].0, opencode_i18n::I18N.text(PRESETS[i].1)));
+    let (id, name) = preset.map_or(("custom", t!("settings.timeline.custom")), |i| {
+        (PRESETS[i].0, opencode_i18n::I18N.text(PRESETS[i].1))
+    });
     let copy = col()
         .w_full()
         .gap(8.0)
-        .child(text(t!("settings.timeline.detail")).font(LINE_MED).color(p.text))
-        .child(text(t!("settings.timeline.description")).font(BODY).color(p.muted).wrap().my(-3.5));
+        .child(
+            text(t!("settings.timeline.detail"))
+                .font(LINE_MED)
+                .color(p.text),
+        )
+        .child(
+            text(t!("settings.timeline.description"))
+                .font(BODY)
+                .color(p.muted)
+                .wrap()
+                .my(-3.5),
+        );
     let prefix = t!("settings.timeline.summary", preset = name);
     let summary = text(format!("{prefix} {}", preset_description(id)))
         .key("timeline-detail-summary")
@@ -256,19 +339,41 @@ fn detail<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
 fn scale<H: SettingsHost + 'static>(p: &Pal, at: Option<usize>) -> El {
     let frac = at.unwrap_or_default() as f32 / (STOPS - 1) as f32;
     let track_bg = if p.dark { p.layer2 } else { p.q.layer4 };
-    let marker = opencode_ui::palette::token(p.dark, if p.dark { "grey-700" } else { "grey-500" }).unwrap_or(p.icon_faint);
+    let marker = opencode_ui::palette::token(p.dark, if p.dark { "grey-700" } else { "grey-500" })
+        .unwrap_or(p.icon_faint);
     let grey300 = opencode_ui::palette::token(p.dark, "grey-300").unwrap_or(p.switch_thumb);
     let accent = p.bg_accent.mix(Color::WHITE, 0.1);
-    let dots = (0..STOPS).fold(row().key("stops").pin(Some(-4.0), Some(-3.0), Some(-4.0), None).h(8.0).justify_between(), |r, i| {
-        r.child(el().size(8.0, 8.0).radius(4.0).fill(if at.is_some_and(|at| i <= at) { accent } else { marker }))
-    });
+    let dots = (0..STOPS).fold(
+        row()
+            .key("stops")
+            .pin(Some(-4.0), Some(-3.0), Some(-4.0), None)
+            .h(8.0)
+            .justify_between(),
+        |r, i| {
+            r.child(
+                el().size(8.0, 8.0)
+                    .radius(4.0)
+                    .fill(if at.is_some_and(|at| i <= at) {
+                        accent
+                    } else {
+                        marker
+                    }),
+            )
+        },
+    );
     let track = el()
         .key("timeline-detail-track")
         .pin(Some(8.0), Some(13.0), Some(8.0), None)
         .h(2.0)
         .radius(1.0)
         .fill(track_bg)
-        .child(el().key("progress").pin(Some(0.0), Some(0.0), None, Some(0.0)).w_frac(frac).radius(1.0).fill(accent))
+        .child(
+            el().key("progress")
+                .pin(Some(0.0), Some(0.0), None, Some(0.0))
+                .w_frac(frac)
+                .radius(1.0)
+                .fill(accent),
+        )
         .child(dots);
     let thumb = at.map(|_| {
         row()
@@ -283,7 +388,12 @@ fn scale<H: SettingsHost + 'static>(p: &Pal, at: Option<usize>) -> El {
                     .center()
                     .gradient(p.bg_accent.mix(Color::WHITE, 0.2), p.bg_accent)
                     .border(0.5, p.q.border_strong)
-                    .child(el().size(8.0, 8.0).radius(4.0).fill(grey300).border(0.5, p.q.border_strong)),
+                    .child(
+                        el().size(8.0, 8.0)
+                            .radius(4.0)
+                            .fill(grey300)
+                            .border(0.5, p.q.border_strong),
+                    ),
             )
             .child(el().grow(1.0 - frac))
     });
@@ -299,7 +409,13 @@ fn scale<H: SettingsHost + 'static>(p: &Pal, at: Option<usize>) -> El {
         .h(28.0)
         .on_drag(|s: &mut H, g: &mut Drag, tx: &mut Tx| drag_scale(s, g, tx))
         .on_key(|s: &mut H, ev: &KeyEvent, tx: &mut Tx| key_scale(s, ev, tx))
-        .child(row().key("timeline-detail-scale").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(track).children(thumb))
+        .child(
+            row()
+                .key("timeline-detail-scale")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .child(track)
+                .children(thumb),
+        )
 }
 
 fn set_stop(s: &mut dyn SettingsHost, at: usize) {
@@ -322,11 +438,26 @@ fn advanced<H: SettingsHost + 'static>(s: &H, p: &Pal, d: &Detail, custom: bool)
         .self_start()
         .on_press_tx(move |s: &mut H, tx: &mut Tx| toggle_advanced(s, custom, tx))
         .hover_group()
-        .hover_motion(opencode_ui::style::HOVER_FADE, opencode_ui::style::HOVER_FADE)
-        .child(text(t!("settings.timeline.advanced")).font(LINE_MED).color(p.text));
-    let arrow = el().w(16.0).h(24.0).center().child(opencode_ui::style::arrow(p, open));
+        .hover_motion(
+            opencode_ui::style::HOVER_FADE,
+            opencode_ui::style::HOVER_FADE,
+        )
+        .child(
+            text(t!("settings.timeline.advanced"))
+                .font(LINE_MED)
+                .color(p.text),
+        );
+    let arrow = el()
+        .w(16.0)
+        .h(24.0)
+        .center()
+        .child(opencode_ui::style::arrow(p, open));
     let trigger = trigger.child(arrow);
-    let mut c = col().key("timeline-detail-advanced").w_full().pt(8.0).child(trigger);
+    let mut c = col()
+        .key("timeline-detail-advanced")
+        .w_full()
+        .pt(8.0)
+        .child(trigger);
     if !open {
         return c;
     }
@@ -339,11 +470,30 @@ fn advanced<H: SettingsHost + 'static>(s: &H, p: &Pal, d: &Detail, custom: bool)
         .gap(8.0)
         .center_y()
         .child(el().grow(1.0))
-        .child(row().w(72.0).center().child(text(t!("settings.timeline.group")).font(LINE).color(p.muted)))
-        .child(row().w(88.0).pl(8.0).center().child(text(t!("settings.timeline.collapse")).font(LINE).color(p.muted)));
+        .child(
+            row().w(72.0).center().child(
+                text(t!("settings.timeline.group"))
+                    .font(LINE)
+                    .color(p.muted),
+            ),
+        )
+        .child(
+            row().w(88.0).pl(8.0).center().child(
+                text(t!("settings.timeline.collapse"))
+                    .font(LINE)
+                    .color(p.muted),
+            ),
+        );
     let n = Category::ALL.len();
     let list = Category::ALL.iter().enumerate().fold(
-        col().key("timeline-detail-list").w_full().mt(8.0).radius(8.0).fill(p.layer2).border(0.5, p.border).border_layout(),
+        col()
+            .key("timeline-detail-list")
+            .w_full()
+            .mt(8.0)
+            .radius(8.0)
+            .fill(p.layer2)
+            .border(0.5, p.border)
+            .border_layout(),
         |l, (i, c)| l.child(category::<H>(p, d, *c, i + 1 == n)),
     );
     c = c.child(columns).child(list);
@@ -356,9 +506,16 @@ fn category<H: SettingsHost + 'static>(p: &Pal, d: &Detail, c: Category, last: b
     let eye = row()
         .key(format!("timeline-detail-visibility-{}", c.id()))
         .role("button")
-        .label(t!("settings.timeline.visibility.label", activity = c.label()))
+        .label(t!(
+            "settings.timeline.visibility.label",
+            activity = c.label()
+        ))
         .checked(!hidden)
-        .help(if hidden { t!("settings.timeline.visibility.show") } else { t!("settings.timeline.visibility.hide") })
+        .help(if hidden {
+            t!("settings.timeline.visibility.show")
+        } else {
+            t!("settings.timeline.visibility.hide")
+        })
         .help_above()
         .size(20.0, 20.0)
         .center()
@@ -369,7 +526,17 @@ fn category<H: SettingsHost + 'static>(p: &Pal, d: &Detail, c: Category, last: b
         .hover(p.hover)
         .press(p.pressed)
         .on_press_tx(move |s: &mut H, tx: &mut Tx| toggle_category_visibility(s, c, tx))
-        .child(icon(if hidden { &ic::OUTLINE_EYE_SLASH } else { &ic::OUTLINE_EYE }, 16.0).color(if hidden { p.icon_muted } else { p.icon }));
+        .child(
+            icon(
+                if hidden {
+                    &ic::OUTLINE_EYE_SLASH
+                } else {
+                    &ic::OUTLINE_EYE
+                },
+                16.0,
+            )
+            .color(if hidden { p.icon_muted } else { p.icon }),
+        );
     let activity = row()
         .grow(1.0)
         .shrink()
@@ -377,22 +544,39 @@ fn category<H: SettingsHost + 'static>(p: &Pal, d: &Detail, c: Category, last: b
         .gap(12.0)
         .center_y()
         .child(eye)
-        .child(text(c.label()).font(LINE).color(if hidden { p.faint } else { p.text }).shrink().min_w(0.0));
+        .child(
+            text(c.label())
+                .font(LINE)
+                .color(if hidden { p.faint } else { p.text })
+                .shrink()
+                .min_w(0.0),
+        );
     let unavailable = || el().w(24.0).h(1.0).fill(p.icon_muted).opacity(0.5);
     let grouped = if hidden {
         unavailable()
     } else {
-        switch(p, &format!("timeline-detail-group-{}", c.id()), v.placement == Placement::Grouped)
-            .label(t!("settings.timeline.grouped.label", activity = c.label()))
-            .on_press(move |s: &mut H| toggle_category_grouped(s, c))
+        switch(
+            p,
+            &format!("timeline-detail-group-{}", c.id()),
+            v.placement == Placement::Grouped,
+        )
+        .label(t!("settings.timeline.grouped.label", activity = c.label()))
+        .on_press(move |s: &mut H| toggle_category_grouped(s, c))
     };
     let collapse = c.has_details().then(|| {
         if hidden {
             return unavailable();
         }
-        switch(p, &format!("timeline-detail-collapse-{}", c.id()), !v.expanded)
-            .label(t!("settings.timeline.collapsed.label", activity = c.label()))
-            .on_press(move |s: &mut H| toggle_category_collapsed(s, c))
+        switch(
+            p,
+            &format!("timeline-detail-collapse-{}", c.id()),
+            !v.expanded,
+        )
+        .label(t!(
+            "settings.timeline.collapsed.label",
+            activity = c.label()
+        ))
+        .on_press(move |s: &mut H| toggle_category_collapsed(s, c))
     });
     let r = row()
         .key(format!("timeline-detail-category-{}", c.id()))
@@ -405,5 +589,10 @@ fn category<H: SettingsHost + 'static>(p: &Pal, d: &Detail, c: Category, last: b
         .child(activity)
         .child(row().w(72.0).center().child(grouped))
         .child(row().w(88.0).pl(8.0).center().children(collapse));
-    if last { r } else { r.border_sides([0.0, 0.0, 0.5, 0.0], p.border).border_layout() }
+    if last {
+        r
+    } else {
+        r.border_sides([0.0, 0.0, 0.5, 0.0], p.border)
+            .border_layout()
+    }
 }

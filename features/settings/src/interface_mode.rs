@@ -22,14 +22,21 @@ pub(crate) fn control<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
         .gap(GAP)
         .shrink()
         .min_w(0.0);
-    let group = if crate::rows_wrap() { group.w_full().max_w(3.0 * 120.0 + 2.0 * GAP) } else { group };
+    let group = if crate::rows_wrap() {
+        group.w_full().max_w(3.0 * 120.0 + 2.0 * GAP)
+    } else {
+        group
+    };
     TabLayout::ALL.into_iter().fold(group, |r, layout| {
         let (key, sketch) = match layout {
             TabLayout::Horizontal => ("interface-mode-top", Sketch::Top),
             TabLayout::Vertical => ("interface-mode-side", Sketch::Side),
             TabLayout::Inbox => ("interface-mode-inbox", Sketch::Inbox),
         };
-        r.child(card(p, key, layout.label(), sketch, layout == current).on_press_tx(move |s: &mut H, tx: &mut Tx| set_layout(s, layout, tx)))
+        r.child(
+            card(p, key, layout.label(), sketch, layout == current)
+                .on_press_tx(move |s: &mut H, tx: &mut Tx| set_layout(s, layout, tx)),
+        )
     })
 }
 

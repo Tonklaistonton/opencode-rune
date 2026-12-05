@@ -4,7 +4,9 @@
 use opencode_i18n::t;
 use opencode_kit::client::{PluginEndpoint, Server};
 use opencode_kit::integration::location_query;
-use opencode_kit::model::{ConsoleMcp, PluginInfo, Project, SkillInfo, console_mcps, parse_project, plugin_labels};
+use opencode_kit::model::{
+    ConsoleMcp, PluginInfo, Project, SkillInfo, console_mcps, parse_project, plugin_labels,
+};
 use opencode_kit::servers::ServerKey;
 use opencode_kit::wire_error::{WireError, WireKind};
 use opencode_search::query::percent_encode;
@@ -13,10 +15,10 @@ use serde_json::{Value, json};
 
 use crate::host::SettingsHost;
 use crate::pages::extensions;
+use crate::pages::models_title::extract_global_title_model;
 use crate::pages::plugin_update;
 use crate::pages::project::Field as ProjectField;
 use crate::pages::project_extensions::{Lsp, SkillPairs, configured_lsps_entries};
-use crate::pages::models_title::extract_global_title_model;
 use crate::pages::servers::global_shell;
 use crate::pages::worktrees::{self, Inspection, Skip, Target};
 
@@ -26,7 +28,10 @@ pub enum SettingsJob {
     /// Run `request` against the window's active server.
     ActiveServer(SettingsRequest),
     /// Run `request` against a specific server identified by `server`.
-    ForServer { server: ServerKey, request: SettingsRequest },
+    ForServer {
+        server: ServerKey,
+        request: SettingsRequest,
+    },
 }
 
 /// Off-thread server work executed by [`execute_request`].
@@ -227,7 +232,9 @@ pub enum SettingsReply {
 
 fn format_wire_error(err: &WireError) -> String {
     match &err.kind {
-        WireKind::Status { message: Some(m), .. } if !m.is_empty() => m.clone(),
+        WireKind::Status {
+            message: Some(m), ..
+        } if !m.is_empty() => m.clone(),
         _ => err.to_string(),
     }
 }
@@ -263,16 +270,27 @@ pub fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply 
         SettingsRequest::LoadExtensions { server, active_dir } => {
             let plugins = load_plugins(srv, None);
             // 503 until the server's plugins load; a list that still fails keeps the last one.
-            let skills = srv.list_skills(None).ok().map(|ep| ep.into_option().unwrap_or_default());
+            let skills = srv
+                .list_skills(None)
+                .ok()
+                .map(|ep| ep.into_option().unwrap_or_default());
             let sources = load_console_sources(srv, active_dir.as_deref());
-            SettingsReply::ExtensionsLoaded { server, plugins, skills, sources }
+            SettingsReply::ExtensionsLoaded {
+                server,
+                plugins,
+                skills,
+                sources,
+            }
         }
         SettingsRequest::ReloadPlugins { server } => {
             let plugins = load_plugins(srv, None);
             SettingsReply::PluginsReloaded { server, plugins }
         }
         SettingsRequest::ReloadSkills { server } => {
-            let skills = srv.list_skills(None).ok().map(|ep| ep.into_option().unwrap_or_default());
+            let skills = srv
+                .list_skills(None)
+                .ok()
+                .map(|ep| ep.into_option().unwrap_or_default());
             SettingsReply::SkillsReloaded { server, skills }
         }
         SettingsRequest::ReloadConsoleSources { server, active_dir } => {
@@ -285,7 +303,11 @@ pub fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply 
                 Ok(PluginEndpoint::Unsupported) => PluginCheckResult::Unsupported,
                 Err(e) => PluginCheckResult::Failed(format_wire_error(&e)),
             };
-            SettingsReply::PluginCheckSettled { server, attempt, result }
+            SettingsReply::PluginCheckSettled {
+                server,
+                attempt,
+                result,
+            }
         }
         SettingsRequest::UpdatePlugin { server, id, target } => {
             let result = match srv.update_plugins(&[target]) {
@@ -300,8 +322,14 @@ pub fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply 
                 (Ok(global), Ok(project)) => Ok((plugin_labels(&global), plugin_labels(&project))),
                 _ => Err(()),
             };
-            let global_skills = srv.list_skills(None).ok().map(|ep| ep.into_option().unwrap_or_default());
-            let project_skills = srv.list_skills(Some(&dir)).ok().map(|ep| ep.into_option().unwrap_or_default());
+            let global_skills = srv
+                .list_skills(None)
+                .ok()
+                .map(|ep| ep.into_option().unwrap_or_default());
+            let project_skills = srv
+                .list_skills(Some(&dir))
+                .ok()
+                .map(|ep| ep.into_option().unwrap_or_default());
             let skills = global_skills.zip(project_skills);
             let global_cfg = srv.config_entries(None);
             let project_cfg = srv.config_entries(Some(&dir));
@@ -312,17 +340,30 @@ pub fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply 
             };
             let sources = match (global_cfg, project_cfg) {
                 (Ok(PluginEndpoint::Unsupported), _) => Ok(Vec::new()),
-                (Ok(PluginEndpoint::Supported(entries)), Ok(PluginEndpoint::Supported(active))) => Ok(console_mcps(&entries, Some(&active))),
-                (Ok(PluginEndpoint::Supported(entries)), Ok(PluginEndpoint::Unsupported)) => Ok(console_mcps(&entries, None)),
+                (Ok(PluginEndpoint::Supported(entries)), Ok(PluginEndpoint::Supported(active))) => {
+                    Ok(console_mcps(&entries, Some(&active)))
+                }
+                (Ok(PluginEndpoint::Supported(entries)), Ok(PluginEndpoint::Unsupported)) => {
+                    Ok(console_mcps(&entries, None))
+                }
                 _ => Err(()),
             };
-            SettingsReply::ProjectExtensionsLoaded { dir, plugins, skills, sources, lsps }
+            SettingsReply::ProjectExtensionsLoaded {
+                dir,
+                plugins,
+                skills,
+                sources,
+                lsps,
+            }
         }
         SettingsRequest::CheckProjectLocation { dir } => {
             let path = format!("/api/location{}", location_query(Some(&dir)));
             let missing = match srv.get(&path) {
                 Ok(_) => Some(false),
-                Err(WireError { kind: WireKind::Status { tag: Some(tag), .. }, .. }) if tag == "LocationNotFoundError" => Some(true),
+                Err(WireError {
+                    kind: WireKind::Status { tag: Some(tag), .. },
+                    ..
+                }) if tag == "LocationNotFoundError" => Some(true),
                 // Generic errors / timeouts / offline do not prove the folder is missing (`location-machine.ts:86`).
                 Err(_) => None,
             };
@@ -345,27 +386,52 @@ pub fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply 
         }
         SettingsRequest::DisconnectProvider { id, name } => {
             let result = srv.integration(&id, None).and_then(|i| {
-                let creds: Vec<String> = i.connections.iter().filter(|c| c.credential).map(|c| c.id.clone()).collect();
+                let creds: Vec<String> = i
+                    .connections
+                    .iter()
+                    .filter(|c| c.credential)
+                    .map(|c| c.id.clone())
+                    .collect();
                 if creds.is_empty() {
-                    return Err(t!("provider.disconnect.toast.noCredentials.description", provider = name));
+                    return Err(t!(
+                        "provider.disconnect.toast.noCredentials.description",
+                        provider = name
+                    ));
                 }
                 creds.iter().try_for_each(|c| srv.credential_remove(c))
             });
             SettingsReply::ProviderDisconnected { name, result }
         }
-        SettingsRequest::ActivateAccount { credential, provider, label } => {
+        SettingsRequest::ActivateAccount {
+            credential,
+            provider,
+            label,
+        } => {
             let result = srv.credential_activate(&credential);
             SettingsReply::AccountWriteSettled {
-                title: t!("settings.providers.account.switched.title", provider = provider),
-                description: t!("settings.providers.account.switched.description", account = label),
+                title: t!(
+                    "settings.providers.account.switched.title",
+                    provider = provider
+                ),
+                description: t!(
+                    "settings.providers.account.switched.description",
+                    account = label
+                ),
                 result,
             }
         }
-        SettingsRequest::RemoveAccount { credential, provider, label } => {
+        SettingsRequest::RemoveAccount {
+            credential,
+            provider,
+            label,
+        } => {
             let result = srv.credential_remove(&credential);
             SettingsReply::AccountWriteSettled {
                 title: t!("settings.providers.account.removed.title", account = label),
-                description: t!("settings.providers.account.removed.description", provider = provider),
+                description: t!(
+                    "settings.providers.account.removed.description",
+                    provider = provider
+                ),
                 result,
             }
         }
@@ -391,37 +457,96 @@ pub fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply 
                     })
                     .collect()
             });
-            let current = config.as_ref().and_then(Value::as_array).map(|entries| global_shell(entries));
+            let current = config
+                .as_ref()
+                .and_then(Value::as_array)
+                .map(|entries| global_shell(entries));
             SettingsReply::ServerShellsLoaded { key, list, current }
         }
-        SettingsRequest::SetServerShell { key, value, previous } => {
+        SettingsRequest::SetServerShell {
+            key,
+            value,
+            previous,
+        } => {
             let body = json!({ "shell": if value.is_empty() { Value::Null } else { Value::String(value) } });
-            let failed = srv.write("PATCH", "/api/experimental/config", Some(body)).err();
-            SettingsReply::ServerShellSaved { key, previous, failed }
+            let failed = srv
+                .write("PATCH", "/api/experimental/config", Some(body))
+                .err();
+            SettingsReply::ServerShellSaved {
+                key,
+                previous,
+                failed,
+            }
         }
         SettingsRequest::LoadTitleModel { key } => {
             let config = srv.get("/api/config").ok();
-            let current = config.as_ref().and_then(Value::as_array).map(|entries| extract_global_title_model(entries));
+            let current = config
+                .as_ref()
+                .and_then(Value::as_array)
+                .map(|entries| extract_global_title_model(entries));
             SettingsReply::TitleModelLoaded { key, current }
         }
-        SettingsRequest::SetTitleModel { key, value, previous } => {
-            let model = if value.is_empty() { Value::Null } else { Value::String(value) };
+        SettingsRequest::SetTitleModel {
+            key,
+            value,
+            previous,
+        } => {
+            let model = if value.is_empty() {
+                Value::Null
+            } else {
+                Value::String(value)
+            };
             let body = json!({ "agents": { "title": { "model": model } } });
-            let failed = srv.write("PATCH", "/api/experimental/config", Some(body)).err();
-            SettingsReply::TitleModelSaved { key, previous, failed }
+            let failed = srv
+                .write("PATCH", "/api/experimental/config", Some(body))
+                .err();
+            SettingsReply::TitleModelSaved {
+                key,
+                previous,
+                failed,
+            }
         }
-        SettingsRequest::InspectWorktree { attempt, directory, project_worktree, active, linked } => {
-            let inspection = worktrees::inspect_on_server(srv, &directory, &project_worktree, active.as_deref(), linked);
-            SettingsReply::WorktreeInspected { attempt, inspection }
+        SettingsRequest::InspectWorktree {
+            attempt,
+            directory,
+            project_worktree,
+            active,
+            linked,
+        } => {
+            let inspection = worktrees::inspect_on_server(
+                srv,
+                &directory,
+                &project_worktree,
+                active.as_deref(),
+                linked,
+            );
+            SettingsReply::WorktreeInspected {
+                attempt,
+                inspection,
+            }
         }
-        SettingsRequest::DeleteWorktree { attempt, target, force, active, linked } => {
+        SettingsRequest::DeleteWorktree {
+            attempt,
+            target,
+            force,
+            active,
+            linked,
+        } => {
             // A bulk delete checks each worktree first; a single one was checked in its
             // confirmation and deletes with force.
             let blocked = if force {
                 None
             } else {
-                match worktrees::inspect_on_server(srv, &target.directory, &target.project_worktree, active.as_deref(), linked) {
-                    Some(i) if i.active || i.linked || i.dirty || i.unchecked => Some(Skip::Blocked(i)),
+                match worktrees::inspect_on_server(
+                    srv,
+                    &target.directory,
+                    &target.project_worktree,
+                    active.as_deref(),
+                    linked,
+                ) {
+                    Some(i) if i.active || i.linked || i.dirty || i.unchecked => {
+                        Some(Skip::Blocked(i))
+                    }
                     Some(_) => None,
                     None => Some(Skip::Failed(None)),
                 }
@@ -432,7 +557,11 @@ pub fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply 
                     .remove_worktree_force(&target.project, &target.directory, force)
                     .map_err(|e| Skip::Failed(Some(format_wire_error(&e)))),
             };
-            SettingsReply::WorktreeDeleted { attempt, target, result }
+            SettingsReply::WorktreeDeleted {
+                attempt,
+                target,
+                result,
+            }
         }
     }
 }
@@ -440,12 +569,20 @@ pub fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply 
 /// Applies a completed [`SettingsReply`] back onto `host` on the UI thread.
 pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut Tx) {
     match reply {
-        SettingsReply::ExtensionsLoaded { server, plugins, skills, sources } => {
+        SettingsReply::ExtensionsLoaded {
+            server,
+            plugins,
+            skills,
+            sources,
+        } => {
             tx.instant();
             if host.settings_pages().extensions.server != server {
                 return;
             }
-            let flags = plugins.as_ref().ok().map(|list| plugin_update::package_flags(list));
+            let flags = plugins
+                .as_ref()
+                .ok()
+                .map(|list| plugin_update::package_flags(list));
             {
                 let ext = &mut host.settings_pages_mut().extensions;
                 ext.plugins = Some(plugins);
@@ -455,7 +592,11 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
                 ext.sources.apply(sources);
             }
             if let Some(outdated) = flags {
-                extensions::dispatch_update(host, plugin_update::Event::ListLoaded { outdated }, tx);
+                extensions::dispatch_update(
+                    host,
+                    plugin_update::Event::ListLoaded { outdated },
+                    tx,
+                );
             }
         }
         SettingsReply::PluginsReloaded { server, plugins } => {
@@ -463,10 +604,17 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
             if host.settings_pages().extensions.server != server {
                 return;
             }
-            let flags = plugins.as_ref().ok().map(|list| plugin_update::package_flags(list));
+            let flags = plugins
+                .as_ref()
+                .ok()
+                .map(|list| plugin_update::package_flags(list));
             host.settings_pages_mut().extensions.plugins = Some(plugins);
             if let Some(outdated) = flags {
-                extensions::dispatch_update(host, plugin_update::Event::ListLoaded { outdated }, tx);
+                extensions::dispatch_update(
+                    host,
+                    plugin_update::Event::ListLoaded { outdated },
+                    tx,
+                );
             }
         }
         SettingsReply::SkillsReloaded { server, skills } => {
@@ -485,7 +633,11 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
             }
             host.settings_pages_mut().extensions.sources.apply(sources);
         }
-        SettingsReply::PluginCheckSettled { server, attempt, result } => {
+        SettingsReply::PluginCheckSettled {
+            server,
+            attempt,
+            result,
+        } => {
             tx.instant();
             if host.settings_pages().extensions.server != server {
                 return;
@@ -495,8 +647,12 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
                     attempt,
                     outdated: plugin_update::package_flags(&list),
                 },
-                PluginCheckResult::Unsupported => plugin_update::Event::CheckUnsupported { attempt },
-                PluginCheckResult::Failed(message) => plugin_update::Event::CheckFailed { attempt, message },
+                PluginCheckResult::Unsupported => {
+                    plugin_update::Event::CheckUnsupported { attempt }
+                }
+                PluginCheckResult::Failed(message) => {
+                    plugin_update::Event::CheckFailed { attempt, message }
+                }
             };
             extensions::dispatch_update(host, event, tx);
         }
@@ -508,11 +664,19 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
             let event = match result {
                 PluginUpdateResult::Succeeded => plugin_update::Event::UpdateSucceeded { id },
                 PluginUpdateResult::Unsupported => plugin_update::Event::UpdateUnsupported { id },
-                PluginUpdateResult::Failed(message) => plugin_update::Event::UpdateFailed { id, message },
+                PluginUpdateResult::Failed(message) => {
+                    plugin_update::Event::UpdateFailed { id, message }
+                }
             };
             extensions::dispatch_update(host, event, tx);
         }
-        SettingsReply::ProjectExtensionsLoaded { dir, plugins, skills, sources, lsps } => {
+        SettingsReply::ProjectExtensionsLoaded {
+            dir,
+            plugins,
+            skills,
+            sources,
+            lsps,
+        } => {
             tx.instant();
             let st = &mut host.settings_pages_mut().project.extensions;
             if st.dir != dir {
@@ -535,7 +699,10 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
                 Some(project) => host.apply_project(project),
                 None => {
                     host.settings_pages_mut().project.failed.push(field);
-                    host.toast_say(t!("common.requestFailed").into(), t!("rune.settings.project.saveFailed").into());
+                    host.toast_say(
+                        t!("common.requestFailed").into(),
+                        t!("rune.settings.project.saveFailed").into(),
+                    );
                 }
             }
         }
@@ -550,14 +717,24 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
         SettingsReply::ProviderDisconnected { name, result } => {
             match result {
                 Ok(()) => host.toast_succeed(
-                    t!("provider.disconnect.toast.disconnected.title", provider = name),
-                    t!("provider.disconnect.toast.disconnected.description", provider = name),
+                    t!(
+                        "provider.disconnect.toast.disconnected.title",
+                        provider = name
+                    ),
+                    t!(
+                        "provider.disconnect.toast.disconnected.description",
+                        provider = name
+                    ),
                 ),
                 Err(e) => host.toast_fail(t!("common.requestFailed").into(), e),
             }
             host.sync_catalogs(None);
         }
-        SettingsReply::AccountWriteSettled { title, description, result } => {
+        SettingsReply::AccountWriteSettled {
+            title,
+            description,
+            result,
+        } => {
             match result {
                 Ok(()) if !title.is_empty() => host.toast_succeed(title, description),
                 Ok(()) => {}
@@ -567,7 +744,12 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
         }
         SettingsReply::ServerShellsLoaded { key, list, current } => {
             tx.instant();
-            let st = host.settings_pages_mut().servers.shells.entry(key).or_default();
+            let st = host
+                .settings_pages_mut()
+                .servers
+                .shells
+                .entry(key)
+                .or_default();
             if let Some(list) = list {
                 st.list = list;
             }
@@ -575,10 +757,19 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
                 st.current = current;
             }
         }
-        SettingsReply::ServerShellSaved { key, previous, failed } => {
+        SettingsReply::ServerShellSaved {
+            key,
+            previous,
+            failed,
+        } => {
             if let Some(e) = failed {
                 tx.instant();
-                host.settings_pages_mut().servers.shells.entry(key).or_default().current = previous;
+                host.settings_pages_mut()
+                    .servers
+                    .shells
+                    .entry(key)
+                    .or_default()
+                    .current = previous;
                 host.toast_failed_wire(t!("common.requestFailed").into(), &e);
             } else {
                 host.on_server_shell_changed(&key);
@@ -587,27 +778,47 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
         SettingsReply::TitleModelLoaded { key, current } => {
             if let Some(current) = current {
                 tx.instant();
-                host.settings_pages_mut().title_model.values.insert(key, current);
+                host.settings_pages_mut()
+                    .title_model
+                    .values
+                    .insert(key, current);
             }
         }
-        SettingsReply::TitleModelSaved { key, previous, failed } => {
+        SettingsReply::TitleModelSaved {
+            key,
+            previous,
+            failed,
+        } => {
             if let Some(e) = failed {
                 tx.instant();
-                host.settings_pages_mut().title_model.values.insert(key, previous);
+                host.settings_pages_mut()
+                    .title_model
+                    .values
+                    .insert(key, previous);
                 host.toast_failed_wire(t!("common.requestFailed").into(), &e);
             }
         }
-        SettingsReply::WorktreeInspected { attempt, inspection } => {
+        SettingsReply::WorktreeInspected {
+            attempt,
+            inspection,
+        } => {
             tx.instant();
             worktrees::dispatch(
                 host,
                 match inspection {
-                    Some(inspection) => worktrees::Event::InspectSucceeded { attempt, inspection },
+                    Some(inspection) => worktrees::Event::InspectSucceeded {
+                        attempt,
+                        inspection,
+                    },
                     None => worktrees::Event::InspectFailed { attempt },
                 },
             );
         }
-        SettingsReply::WorktreeDeleted { attempt, target, result } => {
+        SettingsReply::WorktreeDeleted {
+            attempt,
+            target,
+            result,
+        } => {
             tx.instant();
             let key = target.key.clone();
             worktrees::dispatch(

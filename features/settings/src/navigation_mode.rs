@@ -26,10 +26,16 @@ pub(crate) fn control<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
         .min_w(0.0);
     Navigation::ALL.iter().copied().fold(group, |r, mode| {
         let (key, sketch) = match mode {
-            Navigation::Tabs => ("navigation-mode-tabs", if side { Sketch::Side } else { Sketch::Top }),
+            Navigation::Tabs => (
+                "navigation-mode-tabs",
+                if side { Sketch::Side } else { Sketch::Top },
+            ),
             Navigation::List => ("navigation-mode-list", Sketch::List),
         };
-        r.child(card(p, key, mode.label(), sketch, mode == current).on_press_tx(move |s: &mut H, tx: &mut Tx| pick(s, mode, tx)))
+        r.child(
+            card(p, key, mode.label(), sketch, mode == current)
+                .on_press_tx(move |s: &mut H, tx: &mut Tx| pick(s, mode, tx)),
+        )
     })
 }
 
@@ -40,7 +46,10 @@ fn pick(host: &mut dyn SettingsHost, mode: Navigation, tx: &mut Tx) {
 
 /// Tab position choices (`settings-tab-position`): Top tabs or Side tabs.
 pub(crate) fn positions() -> Vec<(String, String)> {
-    [TabLayout::Horizontal, TabLayout::Vertical].into_iter().map(|l| (l.name().to_owned(), l.label().to_owned())).collect()
+    [TabLayout::Horizontal, TabLayout::Vertical]
+        .into_iter()
+        .map(|l| (l.name().to_owned(), l.label().to_owned()))
+        .collect()
 }
 
 pub(crate) fn pick_position(host: &mut dyn SettingsHost, id: &str, tx: &mut Tx) {
@@ -50,11 +59,13 @@ pub(crate) fn pick_position(host: &mut dyn SettingsHost, id: &str, tx: &mut Tx) 
 /// Group tabs choices (`settings-tab-grouping`, `interface-mode.tsx:42-52`): None, By project,
 /// By server.
 pub(crate) fn groupings() -> Vec<(String, String)> {
-    crate::TabGrouping::ALL.iter().map(|g| (g.name().to_owned(), g.label().to_owned())).collect()
+    crate::TabGrouping::ALL
+        .iter()
+        .map(|g| (g.name().to_owned(), g.label().to_owned()))
+        .collect()
 }
 
 pub(crate) fn pick_grouping(host: &mut dyn SettingsHost, id: &str, _: &mut Tx) {
     let grouping = crate::TabGrouping::parse(Some(id));
     crate::change_settings(host, |x| x.tab_grouping = grouping);
 }
-

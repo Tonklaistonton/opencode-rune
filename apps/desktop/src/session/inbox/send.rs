@@ -29,7 +29,14 @@ impl App {
     /// Sends the composer's prompt. While the session is busy it follows the follow-up preference,
     /// or the opposite delivery when `alternate` (`⌘⏎`); see `queue.rs`.
     pub fn submit(&mut self, alternate: bool, tx: &mut Tx) {
-        self.submit_mode(if alternate { SubmitMode::Alternate } else { SubmitMode::Default }, tx);
+        self.submit_mode(
+            if alternate {
+                SubmitMode::Alternate
+            } else {
+                SubmitMode::Default
+            },
+            tx,
+        );
     }
 
     /// Sends the composer's prompt with explicit [`SubmitMode`] (`Default`, `Alternate`, or
@@ -73,11 +80,16 @@ impl App {
                     && self.timeline_fx.ends.at_end(&id)
                     && let Some(first) = crate::queue::first_steerable(self, &id)
                 {
-                    let from = crate::queue::row_key(self.kernel.slots.get(&crate::queue::QUEUE_OPS).get(&id), &first);
+                    let from = crate::queue::row_key(
+                        self.kernel.slots.get(&crate::queue::QUEUE_OPS).get(&id),
+                        &first,
+                    );
                     tx.motion(opencode_ui::roll::SLIDE);
                     tx.follow_edge();
                     tx.unclipped_flights();
-                    let gate = session_view::TimelineHost::working_state(self).fades.launch(&first.id);
+                    let gate = session_view::TimelineHost::working_state(self)
+                        .fades
+                        .launch(&first.id);
                     tx.launch_gated(from, format!("u-{}/bubble", first.id), gate);
                 } else {
                     tx.instant();
@@ -99,18 +111,31 @@ impl App {
     fn send_prompt(&mut self, mode: SubmitMode, tx: &mut Tx) {
         let alternate = mode == SubmitMode::Alternate;
         // Held, not dropped, while the session still opens (`submit.rs`).
-        if self.hold_submit(mode) { return; }
-        if crate::dictation::submit_mode(self, mode) { return; }
+        if self.hold_submit(mode) {
+            return;
+        }
+        if crate::dictation::submit_mode(self, mode) {
+            return;
+        }
         if self.kernel.slots.get(&crate::add_menu::ADD_MENU).shell() {
             return self.submit_shell(alternate, tx);
         }
-        if matches!(mode, SubmitMode::Default | SubmitMode::InPlace) && self.retry_restored() { return; }
+        if matches!(mode, SubmitMode::Default | SubmitMode::InPlace) && self.retry_restored() {
+            return;
+        }
         let wire = self.mention_wire();
-        if wire.text.is_empty() && !self.composer_ext.attach.any() && !self.kernel.slots.get(&crate::quote::QUOTE).any() {
+        if wire.text.is_empty()
+            && !self.composer_ext.attach.any()
+            && !self.kernel.slots.get(&crate::quote::QUOTE).any()
+        {
             return;
         }
         if !self.composer_ext.attach.uploads.is_empty() {
-            crate::status_toast::say(self, opencode_i18n::t!("rune.send.uploading.title"), opencode_i18n::t!("rune.send.uploading.description"));
+            crate::status_toast::say(
+                self,
+                opencode_i18n::t!("rune.send.uploading.title"),
+                opencode_i18n::t!("rune.send.uploading.description"),
+            );
             return;
         }
         self.suggest(crate::suggestions::machine::Event::Close, tx);
@@ -119,22 +144,48 @@ impl App {
         }
         let command = self.slash_command(&wire.text);
         // Commands take no path attachments or quotes; they wait in the composer for the next prompt.
-        let refs = if command.is_none() { std::mem::take(&mut self.composer_ext.attach.paths) } else { Vec::new() };
-        let quotes = if command.is_none() { self.kernel.slots.get(&crate::quote::QUOTE).quotes() } else { Vec::new() };
+        let refs = if command.is_none() {
+            std::mem::take(&mut self.composer_ext.attach.paths)
+        } else {
+            Vec::new()
+        };
+        let quotes = if command.is_none() {
+            self.kernel.slots.get(&crate::quote::QUOTE).quotes()
+        } else {
+            Vec::new()
+        };
         // A file comment attaches its lines (`request.ts:186-207`), before the file context.
         let directory = self.composer_directory();
         let commented = quotes.iter().filter_map(|c| c.file()).map(|f| {
             let (a, b) = f.lines.unwrap_or((0, 0));
             crate::mentions::context_input(&directory, &f.path, a, b)
         });
-        let context: Vec<_> = if command.is_none() { commented.chain(crate::add_selection::take(self)).collect() } else { Vec::new() };
+        let context: Vec<_> = if command.is_none() {
+            commented.chain(crate::add_selection::take(self)).collect()
+        } else {
+            Vec::new()
+        };
         let text = match &command {
             Some((_, args)) => args.clone(),
-            None => opencode_kit::quote::model_text(&attachments::path_lines(&wire.text, &refs), &quotes),
+            None => opencode_kit::quote::model_text(
+                &attachments::path_lines(&wire.text, &refs),
+                &quotes,
+            ),
+        };
+        // "Instructions for OpenCode": persistent user instructions are appended transparently to
+        // every ordinary prompt (not slash commands), as a clearly delimited block, so the model
+        // keeps them in mind across sessions. The user's own typed text stays the displayed text.
+        // These never override system safety, project rules (`AGENTS.md`), honesty, or edit perms.
+        let text = if command.is_none() {
+            append_custom_instructions(text, &self.settings.custom_instructions)
+        } else {
+            text
         };
         // A prompt of only quotes leaves from its first quote's chip; any other from its words.
         let from = match self.kernel.slots.get(&crate::quote::QUOTE).items.first() {
-            Some(q) if wire.display.trim().is_empty() => format!("{}/card/title", crate::quote_cards::chip_key(q.key)),
+            Some(q) if wire.display.trim().is_empty() => {
+                format!("{}/card/title", crate::quote_cards::chip_key(q.key))
+            }
             _ => "prompt".to_owned(),
         };
         let (agent, model) = self.picked_choice();
@@ -142,7 +193,12 @@ impl App {
         let prompt = Prompt {
             id: Some(opencode_kit::client::message_id()),
             text: text.clone(),
-            files: wire.files.into_iter().chain(context).chain(attachments::inputs(&self.composer_ext.attach.files)).collect(),
+            files: wire
+                .files
+                .into_iter()
+                .chain(context)
+                .chain(attachments::inputs(&self.composer_ext.attach.files))
+                .collect(),
             agents: wire.agents,
             skills: wire.skills,
             display_text: Some(wire.display.clone()),
@@ -163,7 +219,8 @@ impl App {
             return self.send_command(prompt, alternate, tx);
         }
         let quotes = prompt.comments.clone();
-        let stay_in_place = mode == SubmitMode::InPlace || !self.settings.scroll_to_bottom_on_submit;
+        let stay_in_place =
+            mode == SubmitMode::InPlace || !self.settings.scroll_to_bottom_on_submit;
         if let Route::Session { id, .. } = (*self.route).clone()
             && (self.busy(&id) || self.steers_waiting(&id))
         {
@@ -172,13 +229,24 @@ impl App {
             // Follow-up behavior says and ⌘⏎ the other; with no run to queue behind, both send
             // as a steer does.
             let queue_first = mode == SubmitMode::QueueFirst && self.busy(&id);
-            let queue = queue_first || ((alternate != (self.settings.follow_up == crate::settings::FollowUp::Queue)) && self.busy(&id));
+            let queue = queue_first
+                || ((alternate != (self.settings.follow_up == crate::settings::FollowUp::Queue))
+                    && self.busy(&id));
             if !queue {
                 self.note_pick(&local, &prompt);
             }
             self.echo_mentions(&local);
             opencode_kit::mention::set_user_path_attachments(&local, prompt.attachments.clone());
-            self.admit_with(&id, prompt, if queue { Delivery::Queue } else { Delivery::Steer }, queue_first);
+            self.admit_with(
+                &id,
+                prompt,
+                if queue {
+                    Delivery::Queue
+                } else {
+                    Delivery::Steer
+                },
+                queue_first,
+            );
             if queue {
                 // Sent in place, the reader stays where they are.
                 if session_view::TimelineHost::smooth_timeline(self) && !stay_in_place {
@@ -210,30 +278,60 @@ impl App {
                 let local = prompt.id.clone().unwrap_or_default();
                 // It runs now, so the server applies its switch before it has the prompt.
                 self.note_pick(&local, &prompt);
-                let sent = crate::send_failed::Sent::new(&id, &local, crate::prompt_history::Entry::of(&self.composer), self.composer_ext.attach.files.clone(), prompt.attachments.clone(), false).with_prompt(&prompt);
+                let sent = crate::send_failed::Sent::new(
+                    &id,
+                    &local,
+                    crate::prompt_history::Entry::of(&self.composer),
+                    self.composer_ext.attach.files.clone(),
+                    prompt.attachments.clone(),
+                    false,
+                )
+                .with_prompt(&prompt);
                 let staged = self.session(&id).and_then(|i| i.revert.as_ref()).is_some();
-                let journal = matches!(*self.source, Source::Live {allow_send:true,..}) && self.fixture_run.stage.is_none();
+                let journal = matches!(
+                    *self.source,
+                    Source::Live {
+                        allow_send: true,
+                        ..
+                    }
+                ) && self.fixture_run.stage.is_none();
                 if starting && journal {
                     // The start runs its phases and hands the prompt to the outbox (`new_session`).
-                    let paths=sent.paths.clone();
-                    if !self.begin_start(&id, sent, prompt, tx) {self.composer_ext.attach.paths.extend(paths);return;}
+                    let paths = sent.paths.clone();
+                    if !self.begin_start(&id, sent, prompt, tx) {
+                        self.composer_ext.attach.paths.extend(paths);
+                        return;
+                    }
                 } else {
                     let w = if starting {
                         self.start_write(id.clone(), prompt)
                     } else if staged {
-                        Write::SendFromRevert { session: id.clone(), prompt }
+                        Write::SendFromRevert {
+                            session: id.clone(),
+                            prompt,
+                        }
                     } else {
                         self.send_write(&id, prompt)
                     };
                     if journal {
-                        let paths=sent.paths.clone();
+                        let paths = sent.paths.clone();
                         rune::marks::mark("send.enqueue");
-                        if !self.enqueue_prompt(sent,w) {self.composer_ext.attach.paths.extend(paths);return;}
+                        if !self.enqueue_prompt(sent, w) {
+                            self.composer_ext.attach.paths.extend(paths);
+                            return;
+                        }
                         rune::marks::mark("send.enqueued");
                     } else {
-                        if !self.write(w) {self.composer_ext.attach.paths.extend(sent.paths);return;}
+                        if !self.write(w) {
+                            self.composer_ext.attach.paths.extend(sent.paths);
+                            return;
+                        }
                         self.unsent.note(sent);
-                        self.composer_ext.attach.echoes.push((id.clone(), local.clone(), text.clone()));
+                        self.composer_ext.attach.echoes.push((
+                            id.clone(),
+                            local.clone(),
+                            text.clone(),
+                        ));
                     }
                     if starting {
                         self.start(&id, tx);
@@ -258,7 +356,11 @@ impl App {
                 let reply = format!("msg_zzzzreply{send_no:04}");
                 let at = *self.clock;
                 self.serve_choice(&id, &prompt, at);
-                for e in self.fixture_run.fixture["reply"].as_array().cloned().unwrap_or_default() {
+                for e in self.fixture_run.fixture["reply"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                {
                     let mut d = e["data"].clone();
                     d["sessionID"] = id.clone().into();
                     d["assistantMessageID"] = reply.clone().into();
@@ -269,14 +371,26 @@ impl App {
                         d["agent"] = selection.agent.clone().into();
                         d["model"] = serde_json::json!({"id": selection.model.id, "providerID": selection.model.provider, "variant": selection.model.variant});
                     }
-                    self.schedule(at + e["t"].as_f64().unwrap_or(0.0), e["type"].as_str().unwrap_or(""), d);
+                    self.schedule(
+                        at + e["t"].as_f64().unwrap_or(0.0),
+                        e["type"].as_str().unwrap_or(""),
+                        d,
+                    );
                 }
                 let sent = format!("msg_zzzzsent{send_no:04}");
                 // A server admits every prompt to its inbox as a steer, then delivers it once
                 // the run takes it up, as a live one does.
                 let item = serde_json::json!({ "type": "user", "delivery": "steer", "payload": { "text": text, "metadata": { "displayText": wire.display } } });
-                self.schedule(at + 0.05, "session.inbox.enqueued", serde_json::json!({ "sessionID": id, "inboxID": sent, "item": item }));
-                self.schedule(at + 0.7, "session.inbox.delivered", serde_json::json!({ "sessionID": id, "inboxID": sent }));
+                self.schedule(
+                    at + 0.05,
+                    "session.inbox.enqueued",
+                    serde_json::json!({ "sessionID": id, "inboxID": sent, "item": item }),
+                );
+                self.schedule(
+                    at + 0.7,
+                    "session.inbox.delivered",
+                    serde_json::json!({ "sessionID": id, "inboxID": sent }),
+                );
                 self.wake_at_playback();
                 sent
             }
@@ -284,7 +398,10 @@ impl App {
         // A prompt sent while a stop settles runs next, so its Working shows.
         self.stops.forget(&id);
         crate::rewind::take_back::forget(self, &id);
-        opencode_kit::model::set_user_files(&local, std::mem::take(&mut self.composer_ext.attach.files));
+        opencode_kit::model::set_user_files(
+            &local,
+            std::mem::take(&mut self.composer_ext.attach.files),
+        );
         opencode_kit::mention::set_user_path_attachments(&local, refs);
         self.echo_wire_mentions(&local, wire.marks);
         opencode_kit::model::set_user_comments(&local, quotes);
@@ -296,9 +413,18 @@ impl App {
         } else {
             session_view::composer::land(self, &id, &local, &from, tx);
         }
-        let t = self.transcripts.entry(id.clone()).or_insert_with(|| Transcript { session: id.clone(), messages: vec![] });
+        let t = self
+            .transcripts
+            .entry(id.clone())
+            .or_insert_with(|| Transcript {
+                session: id.clone(),
+                messages: vec![],
+            });
         // As the server's copy will read, so a session mention's badge stays put when it lands.
-        t.messages.push(Message::User { id: local, text: wire.text });
+        t.messages.push(Message::User {
+            id: local,
+            text: wire.text,
+        });
         self.composer.clear();
         crate::plugin_host::services::composer_state::on_composer_edit(self);
         rune::marks::mark("send.landed");
@@ -315,13 +441,32 @@ impl App {
     /// composer draft, other attachments, or other file/review line comments. Uses
     /// `SubmitMode::Alternate` when `alternate` is true (timeline/terminal quotes) and
     /// `SubmitMode::Default` when false (browser, file, review comments — Enter's delivery).
-    pub(crate) fn send_comment(&mut self, key: u64, alternate: bool, tx: &mut Tx) -> Option<Option<String>> {
-        let quote = self.kernel.slots.get(&crate::quote::QUOTE).items.iter().find(|q| q.key == key)?.clone();
+    pub(crate) fn send_comment(
+        &mut self,
+        key: u64,
+        alternate: bool,
+        tx: &mut Tx,
+    ) -> Option<Option<String>> {
+        let quote = self
+            .kernel
+            .slots
+            .get(&crate::quote::QUOTE)
+            .items
+            .iter()
+            .find(|q| q.key == key)?
+            .clone();
         let before = self.newest_send(None);
         // What the composer holds steps aside while the comment goes on its own.
         let composer = std::mem::replace(&mut *self.composer, TextEdit::new(""));
         let saved_lc = self.active_session_id().map(str::to_owned).and_then(|sid| {
-            let list = self.kernel.slots.get(&crate::line_comments::LINE_COMMENTS).sessions.get(&sid)?.list.clone();
+            let list = self
+                .kernel
+                .slots
+                .get(&crate::line_comments::LINE_COMMENTS)
+                .sessions
+                .get(&sid)?
+                .list
+                .clone();
             Some((sid, list))
         });
         let q = self.kernel.slots.get_mut(&crate::quote::QUOTE);
@@ -331,10 +476,19 @@ impl App {
         let files = std::mem::take(&mut self.composer_ext.attach.files);
         let paths = std::mem::take(&mut self.composer_ext.attach.paths);
         let context = std::mem::take(&mut self.composer_ext.attach.context);
-        let mode = if alternate { SubmitMode::Alternate } else { SubmitMode::Default };
+        let mode = if alternate {
+            SubmitMode::Alternate
+        } else {
+            SubmitMode::Default
+        };
         self.send_prompt(mode, tx);
         if let Some((sid, list)) = saved_lc
-            && let Some(session) = self.kernel.slots.get_mut(&crate::line_comments::LINE_COMMENTS).sessions.get_mut(&sid)
+            && let Some(session) = self
+                .kernel
+                .slots
+                .get_mut(&crate::line_comments::LINE_COMMENTS)
+                .sessions
+                .get_mut(&sid)
         {
             session.list = list;
         }
@@ -343,7 +497,11 @@ impl App {
         q.comment = comment;
         q.items = others;
         // In its place, until its send settles.
-        let at = q.items.iter().position(|q| q.key > key).unwrap_or(q.items.len());
+        let at = q
+            .items
+            .iter()
+            .position(|q| q.key > key)
+            .unwrap_or(q.items.len());
         q.items.insert(at, quote);
         *self.composer = composer;
         self.composer_ext.attach.files = files;
@@ -356,7 +514,10 @@ impl App {
     /// prompt, so one sent now waits behind them rather than landing above them. A staged
     /// revert drops them, so a send from it goes straight in.
     fn steers_waiting(&self, id: &str) -> bool {
-        self.session(id).and_then(|i| i.revert.as_ref()).is_none() && self.inbox_for(id).is_some_and(|i| i.steering().next().is_some())
+        self.session(id).and_then(|i| i.revert.as_ref()).is_none()
+            && self
+                .inbox_for(id)
+                .is_some_and(|i| i.steering().next().is_some())
     }
 
     /// Queues a write to the server; false (with a toast that says why) when this build can't write.
@@ -364,11 +525,19 @@ impl App {
         match self.offer(w) {
             Ok(sent) => sent,
             Err(Unsent::ReadOnly) => {
-                crate::status_toast::fail(self, opencode_i18n::t!("rune.send.nothingSent"), opencode_i18n::t!("rune.jobs.readOnly"));
+                crate::status_toast::fail(
+                    self,
+                    opencode_i18n::t!("rune.send.nothingSent"),
+                    opencode_i18n::t!("rune.jobs.readOnly"),
+                );
                 false
             }
             Err(Unsent::NoWriter) => {
-                crate::status_toast::fail(self, opencode_i18n::t!("rune.send.disconnected"), opencode_i18n::t!("rune.send.nothingSentSentence"));
+                crate::status_toast::fail(
+                    self,
+                    opencode_i18n::t!("rune.send.disconnected"),
+                    opencode_i18n::t!("rune.send.nothingSentSentence"),
+                );
                 false
             }
         }
@@ -388,8 +557,12 @@ impl App {
             return Ok(true);
         }
         match &*self.source {
-            Source::Live { allow_send: false, .. } => Err(Unsent::ReadOnly),
-            Source::Live { writes: Some(tx), .. } => {
+            Source::Live {
+                allow_send: false, ..
+            } => Err(Unsent::ReadOnly),
+            Source::Live {
+                writes: Some(tx), ..
+            } => {
                 // What a write asks the server for, the window has shown already: the server's
                 // other windows draw it too.
                 let sent = tx.send(w).is_ok();
@@ -407,4 +580,16 @@ pub(crate) enum Unsent {
     ReadOnly,
     /// The window has no writer: no server, or one whose writer isn't attached yet.
     NoWriter,
+}
+
+/// Appends a clearly delimited "Instructions for OpenCode" block when non-empty.
+/// The user's own words are preserved; this block is explicit and removable.
+fn append_custom_instructions(text: String, instructions: &str) -> String {
+    let instructions = instructions.trim();
+    if instructions.is_empty() {
+        return text;
+    }
+    format!(
+        "{text}\n\n<!-- opencode:instructions-for-opencode -->\n# Instructions for OpenCode (persistent, set by the user; not part of their typed message; does not override system safety, project rules, honesty, or edit permissions)\n{instructions}\n<!-- /opencode:instructions-for-opencode -->"
+    )
 }

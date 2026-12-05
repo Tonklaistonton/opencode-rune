@@ -3,7 +3,10 @@
 //! `anomalyco/opencode#63125`).
 
 use opencode_i18n::t;
-use opencode_kit::model::{ConsoleMcp, ConsoleMcpLinks, ConsoleWorkspace, SkillInfo, console_mcp_links, console_skill_link, console_workspace};
+use opencode_kit::model::{
+    ConsoleMcp, ConsoleMcpLinks, ConsoleWorkspace, SkillInfo, console_mcp_links,
+    console_skill_link, console_workspace,
+};
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::{Pal, kit};
 use opencode_ui::widgets;
@@ -59,7 +62,9 @@ impl ConsoleSources {
     /// Connect URL for a Console MCP server whose account isn't connected yet (`protocol: 2026-07-28`).
     pub fn connect(&self, name: &str) -> Option<String> {
         let managed = self.managed(name)?;
-        managed.needs_connection.then(|| console_mcp_links(managed).connect)
+        managed
+            .needs_connection
+            .then(|| console_mcp_links(managed).connect)
     }
 
     pub fn workspace(&self) -> Option<ConsoleWorkspace> {
@@ -73,7 +78,9 @@ impl ConsoleSources {
 
 /// Whether the user has an active OpenCode Console credential on the server (`console-link.tsx:47`).
 pub fn console_signed_in(s: &dyn SettingsHost, dir: Option<&str>) -> bool {
-    let list = s.integrations(dir).or_else(|| dir.and_then(|_| s.integrations(None)));
+    let list = s
+        .integrations(dir)
+        .or_else(|| dir.and_then(|_| s.integrations(None)));
     list.is_some_and(|items| {
         items
             .iter()
@@ -83,7 +90,13 @@ pub fn console_signed_in(s: &dyn SettingsHost, dir: Option<&str>) -> bool {
 }
 
 /// `.settings-console-name`: an extension's name that opens where OpenCode Console manages it.
-pub fn console_name<H: SettingsHost + 'static>(p: &Pal, key: String, name: &str, href: String, muted: bool) -> El {
+pub fn console_name<H: SettingsHost + 'static>(
+    p: &Pal,
+    key: String,
+    name: &str,
+    href: String,
+    muted: bool,
+) -> El {
     let ink = if muted { p.muted } else { p.text };
     let label = t!("settings.extensions.console.manage", name = name);
     let text_el = text(name.to_owned())
@@ -111,11 +124,20 @@ pub fn console_name<H: SettingsHost + 'static>(p: &Pal, key: String, name: &str,
         .hover(p.hover)
         .on_press_tx(move |s: &mut H, tx: &mut Tx| crate::open_external(s, &href, tx))
         .child(text_el)
-        .child(icon(&ARROW_UP_RIGHT, 16.0).color(p.icon_muted).group_color(p.icon))
+        .child(
+            icon(&ARROW_UP_RIGHT, 16.0)
+                .color(p.icon_muted)
+                .group_color(p.icon),
+        )
 }
 
 /// `.settings-mcp-source`: shown after a locally overridden MCP server, linking to Console's entry.
-pub fn console_replaced<H: SettingsHost + 'static>(p: &Pal, key: String, name: &str, href: String) -> El {
+pub fn console_replaced<H: SettingsHost + 'static>(
+    p: &Pal,
+    key: String,
+    name: &str,
+    href: String,
+) -> El {
     let words = t!("settings.extensions.console.replaced");
     let label = t!("settings.extensions.console.manage", name = name);
     row()
@@ -132,12 +154,29 @@ pub fn console_replaced<H: SettingsHost + 'static>(p: &Pal, key: String, name: &
         .hover_group_focus()
         .hover(p.hover)
         .on_press_tx(move |s: &mut H, tx: &mut Tx| crate::open_external(s, &href, tx))
-        .child(text(words).font(NAME_REGULAR).color(p.muted).group_color(p.text).truncate().shrink().min_w(0.0))
-        .child(icon(&ARROW_UP_RIGHT, 16.0).color(p.icon_muted).group_color(p.icon))
+        .child(
+            text(words)
+                .font(NAME_REGULAR)
+                .color(p.muted)
+                .group_color(p.text)
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
+        .child(
+            icon(&ARROW_UP_RIGHT, 16.0)
+                .color(p.icon_muted)
+                .group_color(p.icon),
+        )
 }
 
 /// Small `ghost-muted` Connect button shown in a switch's place for Console MCPs needing connection.
-pub fn console_connect_button<H: SettingsHost + 'static>(p: &Pal, key: String, name: &str, href: String) -> El {
+pub fn console_connect_button<H: SettingsHost + 'static>(
+    p: &Pal,
+    key: String,
+    name: &str,
+    href: String,
+) -> El {
     let a11y = t!("settings.extensions.console.connect", name = name);
     widgets::button(t!("common.connect"), ButtonVariant::GhostMuted)
         .control_size(ControlSize::Regular)

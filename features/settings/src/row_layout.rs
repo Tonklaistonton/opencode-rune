@@ -172,7 +172,10 @@ impl RowLayout {
     }
 
     pub fn lane_of(&self, item: RowItem) -> Lane {
-        Lane::ALL.into_iter().find(|&l| self.lane(l).contains(&item)).unwrap_or(Lane::Hidden)
+        Lane::ALL
+            .into_iter()
+            .find(|&l| self.lane(l).contains(&item))
+            .unwrap_or(Lane::Hidden)
     }
 
     pub fn form(&self, item: FormItem) -> ItemForm {
@@ -208,7 +211,9 @@ impl RowLayout {
 
     pub fn nudge_item(&self, item: RowItem, offset: isize) -> Self {
         let lane = self.lane_of(item);
-        let Some(pos) = self.lane(lane).iter().position(|&x| x == item) else { return self.clone() };
+        let Some(pos) = self.lane(lane).iter().position(|&x| x == item) else {
+            return self.clone();
+        };
         let to = pos as isize + offset;
         if to < 0 || to as usize >= self.lane(lane).len() {
             return self.clone();
@@ -241,7 +246,13 @@ impl RowLayout {
             hidden.remove(pos);
             line1.push(RowItem::Title);
         }
-        Self { line1, line2, hidden, branch_form: self.branch_form, server_form: self.server_form }
+        Self {
+            line1,
+            line2,
+            hidden,
+            branch_form: self.branch_form,
+            server_form: self.server_form,
+        }
     }
 
     pub fn to_json(&self) -> Value {

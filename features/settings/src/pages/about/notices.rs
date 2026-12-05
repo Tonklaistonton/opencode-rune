@@ -101,7 +101,12 @@ pub fn dialog<H: SettingsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> 
     if !st.open {
         return Vec::new();
     }
-    let mut list = col().key("settings-notices").w_full().px(20.0).pb(20.0).gap(20.0);
+    let mut list = col()
+        .key("settings-notices")
+        .w_full()
+        .px(20.0)
+        .pb(20.0)
+        .gap(20.0);
     for (idx, sec) in sections().iter().enumerate() {
         if idx > 0 {
             list = list.child(rule(0.5, p.border));
@@ -110,7 +115,12 @@ pub fn dialog<H: SettingsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> 
     }
     let scroll = scroller("settings-about-notices").build::<H>(
         p,
-        col().key("settings-notices-scroll").w_full().grow(1.0).shrink().min_h(0.0),
+        col()
+            .key("settings-notices-scroll")
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0),
         list,
     );
     let title = t!("settings.about.notices.title");
@@ -127,10 +137,23 @@ pub fn dialog<H: SettingsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> 
                 .min_w(0.0)
                 .gap(4.0)
                 .child(text(title).font(TITLE).color(p.text).wrap().w_full())
-                .child(text(t!("settings.about.notices.description")).font(DESC).color(p.muted).wrap().w_full()),
+                .child(
+                    text(t!("settings.about.notices.description"))
+                        .font(DESC)
+                        .color(p.muted)
+                        .wrap()
+                        .w_full(),
+                ),
         )
         .child(close_button::<H>(p));
-    let inner = col().w_full().grow(1.0).shrink().min_h(0.0).clip_rounded(12.0).child(header).child(scroll);
+    let inner = col()
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .clip_rounded(12.0)
+        .child(header)
+        .child(scroll);
     let card = col()
         .key("about-notices-card")
         .role("dialog")
@@ -140,7 +163,14 @@ pub fn dialog<H: SettingsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> 
         .elevate(p.overlay)
         .modal_tx(true, |s: &mut H, tx: &mut Tx| close_tx(s, tx))
         .child(inner);
-    widgets::sized_modal("about-notices", p, DialogSize::XLarge, Fit::Fixed, dialog_window(cx, s.zoom()), card)
+    widgets::sized_modal(
+        "about-notices",
+        p,
+        DialogSize::XLarge,
+        Fit::Fixed,
+        dialog_window(cx, s.zoom()),
+        card,
+    )
 }
 
 fn close_button<H: SettingsHost + 'static>(p: &Pal) -> El {
@@ -159,16 +189,55 @@ fn close_button<H: SettingsHost + 'static>(p: &Pal) -> El {
         .child(rune::icon(&widgets::DIALOG_CLOSE, 16.0).color(p.icon_muted))
 }
 
-fn render_section<H: SettingsHost + 'static>(p: &Pal, idx: usize, sec: &Section, expanded: &BTreeSet<usize>) -> El {
+fn render_section<H: SettingsHost + 'static>(
+    p: &Pal,
+    idx: usize,
+    sec: &Section,
+    expanded: &BTreeSet<usize>,
+) -> El {
     let mut out = col().key(format!("notice-sec-{idx}")).w_full().gap(8.0);
-    out = out.child(text(sec.title.clone()).font(HEADING).color(p.text).wrap().w_full());
+    out = out.child(
+        text(sec.title.clone())
+            .font(HEADING)
+            .color(p.text)
+            .wrap()
+            .w_full(),
+    );
     for (bi, block) in sec.blocks.iter().enumerate() {
         let el_block = match block {
-            Block::Subheading(h) => text(h.clone()).font(HEADING).color(p.text).wrap().w_full().mt(6.0),
+            Block::Subheading(h) => text(h.clone())
+                .font(HEADING)
+                .color(p.text)
+                .wrap()
+                .w_full()
+                .mt(6.0),
             Block::Paragraph(body) => text(body.clone()).font(BODY).color(p.muted).wrap().w_full(),
-            Block::Entry { name, url, version, license, notes } => render_entry::<H>(p, idx, bi, name, url.as_deref(), version.as_deref(), license.as_deref(), notes),
-            Block::Pre(body) => text(body.clone()).font(PRE).color(p.muted).wrap_anywhere().w_full(),
-            Block::Disclosure { id, title, text: license_text } => render_disclosure::<H>(p, *id, title, license_text, expanded.contains(id)),
+            Block::Entry {
+                name,
+                url,
+                version,
+                license,
+                notes,
+            } => render_entry::<H>(
+                p,
+                idx,
+                bi,
+                name,
+                url.as_deref(),
+                version.as_deref(),
+                license.as_deref(),
+                notes,
+            ),
+            Block::Pre(body) => text(body.clone())
+                .font(PRE)
+                .color(p.muted)
+                .wrap_anywhere()
+                .w_full(),
+            Block::Disclosure {
+                id,
+                title,
+                text: license_text,
+            } => render_disclosure::<H>(p, *id, title, license_text, expanded.contains(id)),
         };
         out = out.child(el_block);
     }
@@ -194,7 +263,12 @@ fn render_entry<H: SettingsHost + 'static>(
                 .font(COMPACT)
                 .color(p.faint)
                 .spans(vec![Span::new(0, end).color(p.text).underline(p.text)])
-                .link(Link::new(0..end, href).role("link").label(name).hover(LinkPaint::new().color(p.text).underline(p.text)))
+                .link(
+                    Link::new(0..end, href)
+                        .role("link")
+                        .label(name)
+                        .hover(LinkPaint::new().color(p.text).underline(p.text)),
+                )
                 // An `ExternalLink` outside `.settings-about-content`: `a { cursor: default }` (`base.css:84`).
                 .cursor(rune::Cursor::Default)
                 .on_link(|s: &mut H, u: &str, tx: &mut Tx| crate::open_external(s, u, tx))
@@ -204,11 +278,19 @@ fn render_entry<H: SettingsHost + 'static>(
             .font(HEADING)
             .color(p.text)
             .spans(vec![Span::new(0, name.len()).underline(p.text)])
-            .link(Link::new(0..name.len(), href).role("link").label(name).hover(LinkPaint::new().color(p.text).underline(p.text)))
+            .link(
+                Link::new(0..name.len(), href)
+                    .role("link")
+                    .label(name)
+                    .hover(LinkPaint::new().color(p.text).underline(p.text)),
+            )
             .cursor(rune::Cursor::Default)
             .on_link(|s: &mut H, u: &str, tx: &mut Tx| crate::open_external(s, u, tx))
             .wrap(),
-        (None, Some(ver)) => text(format!("{name} {ver}")).font(COMPACT).color(p.text).wrap(),
+        (None, Some(ver)) => text(format!("{name} {ver}"))
+            .font(COMPACT)
+            .color(p.text)
+            .wrap(),
         (None, None) => text(name.to_owned()).font(HEADING).color(p.text).wrap(),
     };
     let heading = row()
@@ -217,14 +299,30 @@ fn render_entry<H: SettingsHost + 'static>(
         .items_start()
         .child(col().grow(1.0).shrink().min_w(0.0).child(lead))
         .children(license.map(|lic| text(lic.to_owned()).font(COMPACT).color(p.faint)));
-    let mut entry = col().key(format!("notice-entry-{sec_idx}-{bi}")).w_full().gap(2.0).child(heading);
+    let mut entry = col()
+        .key(format!("notice-entry-{sec_idx}-{bi}"))
+        .w_full()
+        .gap(2.0)
+        .child(heading);
     if !notes.is_empty() {
-        entry = entry.child(text(notes.join("\n")).font(META).color(p.faint).wrap_anywhere().w_full());
+        entry = entry.child(
+            text(notes.join("\n"))
+                .font(META)
+                .color(p.faint)
+                .wrap_anywhere()
+                .w_full(),
+        );
     }
     entry
 }
 
-fn render_disclosure<H: SettingsHost + 'static>(p: &Pal, id: usize, title: &str, body: &str, open: bool) -> El {
+fn render_disclosure<H: SettingsHost + 'static>(
+    p: &Pal,
+    id: usize,
+    title: &str,
+    body: &str,
+    open: bool,
+) -> El {
     let glyph = if open { "▾ " } else { "▸ " };
     let label = format!("{glyph}{title}");
     let summary = row()
@@ -247,7 +345,13 @@ fn render_disclosure<H: SettingsHost + 'static>(p: &Pal, id: usize, title: &str,
                 .padding(12.0)
                 .radius(8.0)
                 .fill(p.layer2)
-                .child(text(body.to_owned()).font(PRE).color(p.muted).wrap_anywhere().w_full()),
+                .child(
+                    text(body.to_owned())
+                        .font(PRE)
+                        .color(p.muted)
+                        .wrap_anywhere()
+                        .w_full(),
+                ),
         );
     }
     out
@@ -274,7 +378,10 @@ fn parse_notices(raw: &str) -> Vec<Section> {
                 sections.push(sec);
             }
             pending_heading = None;
-            current = Some(Section { title: strip_leading_number(rest).to_owned(), blocks: Vec::new() });
+            current = Some(Section {
+                title: strip_leading_number(rest).to_owned(),
+                blocks: Vec::new(),
+            });
             i += 1;
             continue;
         }
@@ -285,7 +392,10 @@ fn parse_notices(raw: &str) -> Vec<Section> {
         if let Some(rest) = trimmed.strip_prefix("### ") {
             let heading = clean_inline(rest);
             // If the next non-empty line is a fenced code block, use this heading as its disclosure title.
-            let next_non_empty = lines[i + 1..].iter().find(|l| !l.trim().is_empty()).map(|l| l.trim());
+            let next_non_empty = lines[i + 1..]
+                .iter()
+                .find(|l| !l.trim().is_empty())
+                .map(|l| l.trim());
             if next_non_empty.is_some_and(|l| l.starts_with("```")) {
                 pending_heading = Some(heading);
             } else {
@@ -308,17 +418,31 @@ fn parse_notices(raw: &str) -> Vec<Section> {
             if body_lines.len() <= 12 && pending_heading.is_none() {
                 sec.blocks.push(Block::Pre(dedented));
             } else {
-                let title = pending_heading.take().unwrap_or_else(|| t!("settings.about.notices.license").to_owned());
-                sec.blocks.push(Block::Disclosure { id: disclosure_id, title, text: dedented });
+                let title = pending_heading
+                    .take()
+                    .unwrap_or_else(|| t!("settings.about.notices.license").to_owned());
+                sec.blocks.push(Block::Disclosure {
+                    id: disclosure_id,
+                    title,
+                    text: dedented,
+                });
                 disclosure_id += 1;
             }
             continue;
         }
         // Markdown table (`| Crate | Version | Source |`)
         if trimmed.starts_with('|') {
-            let cells: Vec<&str> = trimmed.trim_matches('|').split('|').map(str::trim).collect();
-            let is_sep = cells.iter().all(|c| c.chars().all(|ch| ch == '-' || ch == ':' || ch == ' '));
-            let is_header = cells.first().is_some_and(|c| c.eq_ignore_ascii_case("crate"));
+            let cells: Vec<&str> = trimmed
+                .trim_matches('|')
+                .split('|')
+                .map(str::trim)
+                .collect();
+            let is_sep = cells
+                .iter()
+                .all(|c| c.chars().all(|ch| ch == '-' || ch == ':' || ch == ' '));
+            let is_header = cells
+                .first()
+                .is_some_and(|c| c.eq_ignore_ascii_case("crate"));
             if !is_sep && !is_header && cells.len() >= 3 {
                 let name = clean_inline(cells[0]);
                 let version = clean_inline(cells[1]);
@@ -375,7 +499,13 @@ fn parse_notices(raw: &str) -> Vec<Section> {
                 }
                 i += 1;
             }
-            sec.blocks.push(Block::Entry { name, url, version: None, license, notes });
+            sec.blocks.push(Block::Entry {
+                name,
+                url,
+                version: None,
+                license,
+                notes,
+            });
             sec.blocks.extend(nested_blocks);
             continue;
         }
@@ -397,7 +527,11 @@ fn strip_leading_number(s: &str) -> &str {
     while k < bytes.len() && bytes[k].is_ascii_digit() {
         k += 1;
     }
-    if k > 0 && s[k..].starts_with(". ") { &s[k + 2..] } else { s }
+    if k > 0 && s[k..].starts_with(". ") {
+        &s[k + 2..]
+    } else {
+        s
+    }
 }
 
 fn strip_top_list_marker(line: &str) -> Option<&str> {
@@ -412,7 +546,11 @@ fn strip_top_list_marker(line: &str) -> Option<&str> {
     while k < bytes.len() && bytes[k].is_ascii_digit() {
         k += 1;
     }
-    if k > 0 && line[k..].starts_with(". ") { Some(&line[k + 2..]) } else { None }
+    if k > 0 && line[k..].starts_with(". ") {
+        Some(&line[k + 2..])
+    } else {
+        None
+    }
 }
 
 fn parse_entry_head(s: &str) -> (String, Option<String>, Option<String>, Option<String>) {
@@ -420,13 +558,20 @@ fn parse_entry_head(s: &str) -> (String, Option<String>, Option<String>, Option<
     if let Some(after_open) = s.strip_prefix("**")
         && let Some(close) = after_open.find("**")
     {
-        let name = clean_inline(&after_open[..close]).trim_end_matches(':').to_owned();
+        let name = clean_inline(&after_open[..close])
+            .trim_end_matches(':')
+            .to_owned();
         let rest = after_open[close + 2..].trim();
         let (before_dash, after_dash) = split_license_dash(rest);
         let license = after_dash.map(clean_inline).filter(|l| !l.is_empty());
         // Keep extra non-URL detail if meaningful (e.g. copyright inline after `:`)
         let detail = before_dash.trim().trim_start_matches(':').trim();
-        let inline_note = if detail.is_empty() || (detail.starts_with('(') && detail.ends_with(')') && url.is_some() && !detail.contains(',')) {
+        let inline_note = if detail.is_empty()
+            || (detail.starts_with('(')
+                && detail.ends_with(')')
+                && url.is_some()
+                && !detail.contains(','))
+        {
             None
         } else {
             let cleaned = clean_inline(detail);
@@ -468,7 +613,9 @@ fn split_license_dash(s: &str) -> (&str, Option<&str>) {
 fn extract_url(s: &str) -> Option<String> {
     let start = s.find("https://").or_else(|| s.find("http://"))?;
     let tail = &s[start..];
-    let end = tail.find(|c: char| matches!(c, '`' | ')' | ',' | ' ' | '"' | '\'' | '<' | '>')).unwrap_or(tail.len());
+    let end = tail
+        .find(|c: char| matches!(c, '`' | ')' | ',' | ' ' | '"' | '\'' | '<' | '>'))
+        .unwrap_or(tail.len());
     let u = tail[..end].trim_end_matches('.');
     (!u.is_empty()).then(|| u.to_owned())
 }
@@ -495,7 +642,9 @@ fn clean_inline(s: &str) -> String {
             i += 1;
             continue;
         }
-        let Some(ch) = s[i..].chars().next() else { break };
+        let Some(ch) = s[i..].chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -503,12 +652,25 @@ fn clean_inline(s: &str) -> String {
 }
 
 fn dedent(lines: &[&str]) -> String {
-    let min_indent = lines.iter().filter(|l| !l.trim().is_empty()).map(|l| l.len() - l.trim_start_matches(' ').len()).min().unwrap_or(0);
+    let min_indent = lines
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.len() - l.trim_start_matches(' ').len())
+        .min()
+        .unwrap_or(0);
     lines
         .iter()
         .map(|l| {
-            let strip = l.bytes().take(min_indent).take_while(|&b| b == b' ').count();
-            if strip == min_indent { &l[strip..] } else { l.trim_start() }
+            let strip = l
+                .bytes()
+                .take(min_indent)
+                .take_while(|&b| b == b' ')
+                .count();
+            if strip == min_indent {
+                &l[strip..]
+            } else {
+                l.trim_start()
+            }
         })
         .collect::<Vec<_>>()
         .join("\n")

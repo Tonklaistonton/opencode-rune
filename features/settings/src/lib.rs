@@ -9,15 +9,17 @@
 //! thin `rune::El` view callbacks delegating in one line to non-generic functions.
 
 #![forbid(unsafe_code)]
+// `json!` in `Settings::to_json` now needs a slightly higher macro recursion limit.
+#![recursion_limit = "256"]
 
 pub mod host;
 mod interface_mode;
+pub mod jobs;
 mod mode_card;
 mod navigation_mode;
 pub mod new_navigation;
-pub mod row_layout;
-pub mod jobs;
 pub mod pages;
+pub mod row_layout;
 mod rows;
 pub use rows::*;
 pub mod prefs;
@@ -32,13 +34,18 @@ use rune::{Color, Key, KeyEvent, Tx};
 use serde_json::{Value, json};
 
 pub use host::{
-    AboutInfo, CommandItem, HttpServer, PluginPageMeta, PluginSearchItem, PluginServerInfo, ProviderRow, ServerEntry, ServerKind, SettingsConfig, SettingsHost, build_channel,
+    AboutInfo, CommandItem, HttpServer, PluginPageMeta, PluginSearchItem, PluginServerInfo,
+    ProviderRow, ServerEntry, ServerKind, SettingsConfig, SettingsHost, build_channel,
     build_version, configure,
 };
 pub use jobs::{SettingsJob, SettingsReply, SettingsRequest, apply_reply, execute_request};
-pub use prefs::{BackgroundActivity, Choice, FileLinks, FollowUp, Navigation, Organize, QuestionSubmitKey, SOUNDS, Sounds, StartIn, TabGrouping, TimelineWidth, TitlebarPosition, Worktree};
+pub use prefs::{
+    BackgroundActivity, Choice, FileLinks, FollowUp, Navigation, Organize, QuestionSubmitKey,
+    SOUNDS, Sounds, StartIn, TabGrouping, TimelineWidth, TitlebarPosition, Worktree,
+};
 pub use types::{
-    CODE_FONTS, DockPlacement, Font, NotifyKind, NotifyKinds, ReduceMotion, Scheme, TERMINAL_FONTS, TabLayout, TerminalMarkShell, TextRenderer, UI_FONTS, ZOOM_LEVELS, ZOOM_MAX, ZOOM_MIN,
+    CODE_FONTS, DockPlacement, Font, NotifyKind, NotifyKinds, ReduceMotion, Scheme, TERMINAL_FONTS,
+    TabLayout, TerminalMarkShell, TextRenderer, UI_FONTS, ZOOM_LEVELS, ZOOM_MAX, ZOOM_MIN,
     css_family, custom_name, font_index, step_zoom,
 };
 
@@ -49,10 +56,18 @@ pub const ABOUT_NOTICES_OVERLAY_ID: &str = "dialog.settings.about_notices";
 pub use pages::theme_picker::OVERLAY_ID as THEME_PICKER_OVERLAY_ID;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SettingsScreen { #[default] Closed, Open }
+pub enum SettingsScreen {
+    #[default]
+    Closed,
+    Open,
+}
 impl SettingsScreen {
-    pub fn is_open(self) -> bool { matches!(self, Self::Open) }
-    pub fn set_open(&mut self, open: bool) { *self = if open { Self::Open } else { Self::Closed }; }
+    pub fn is_open(self) -> bool {
+        matches!(self, Self::Open)
+    }
+    pub fn set_open(&mut self, open: bool) {
+        *self = if open { Self::Open } else { Self::Closed };
+    }
 }
 
 pub use prefs::question_composer_available;
@@ -176,6 +191,11 @@ pub struct Settings {
     pub file_links: FileLinks,
     /// Experimental › New navigation (`settings.v3` -> `navigation`, `opencode#67793`).
     pub new_navigation: new_navigation::NavigationSettings,
+    /// "Instructions for OpenCode": persistent free-text instructions kept in mind across every
+    /// session (the Claude "Instructions for Claude" analogue). Empty = no custom instructions.
+    /// Appended transparently to outgoing prompts; never overrides system safety, project rules
+    /// (`AGENTS.md`), honesty, or file-edit permissions.
+    pub custom_instructions: String,
 }
 
 impl Default for Settings {
@@ -240,6 +260,7 @@ impl Default for Settings {
             scroll_to_bottom_on_submit: true,
             file_links: FileLinks::default(),
             new_navigation: new_navigation::NavigationSettings::default(),
+            custom_instructions: String::new(),
         }
     }
 }
@@ -248,15 +269,35 @@ impl Settings {
     pub fn to_json(&self) -> Value {
         let mut v = self.to_json_base();
         if let Some(m) = v.as_object_mut() {
-            m.insert("keepServiceRunning".into(), json!(self.keep_service_running));
-            m.insert("backgroundNoticeShown".into(), json!(self.background_notice_shown));
-            if let Some(on) = self.tab_groups { m.insert("tabGroups".into(), json!(on)); }
-        if let Some(on) = self.question_composer { m.insert("questionComposer".into(), json!(on)); }
-            if let Some(on) = self.sidebar_sections { m.insert("sidebarSections".into(), json!(on)); }
-            if let Some(on) = self.smooth_timeline { m.insert("smoothTimelineV2".into(), json!(on)); }
-            if let Some(on) = self.readability { m.insert("readability".into(), json!(on)); }
-            if let Some(on) = self.snooze_tabs { m.insert("snoozeTabs".into(), json!(on)); }
-            if let Some(on) = self.new_code_mode_timeline { m.insert("newCodeModeTimeline".into(), json!(on)); }
+            m.insert(
+                "keepServiceRunning".into(),
+                json!(self.keep_service_running),
+            );
+            m.insert(
+                "backgroundNoticeShown".into(),
+                json!(self.background_notice_shown),
+            );
+            if let Some(on) = self.tab_groups {
+                m.insert("tabGroups".into(), json!(on));
+            }
+            if let Some(on) = self.question_composer {
+                m.insert("questionComposer".into(), json!(on));
+            }
+            if let Some(on) = self.sidebar_sections {
+                m.insert("sidebarSections".into(), json!(on));
+            }
+            if let Some(on) = self.smooth_timeline {
+                m.insert("smoothTimelineV2".into(), json!(on));
+            }
+            if let Some(on) = self.readability {
+                m.insert("readability".into(), json!(on));
+            }
+            if let Some(on) = self.snooze_tabs {
+                m.insert("snoozeTabs".into(), json!(on));
+            }
+            if let Some(on) = self.new_code_mode_timeline {
+                m.insert("newCodeModeTimeline".into(), json!(on));
+            }
         }
         v
     }
@@ -273,7 +314,6 @@ impl Settings {
     }
 
     /// Experimental › Smooth timeline (deliveries, text reveals, rolling counts): off unless turned on.
-
 
     fn to_json_base(&self) -> Value {
         json!({
@@ -318,6 +358,7 @@ impl Settings {
             "scrollToBottomOnSubmit": self.scroll_to_bottom_on_submit,
             "fileLinks": self.file_links.name(),
             "navigation": self.new_navigation.to_json(),
+            "customInstructions": self.custom_instructions,
         })
     }
 
@@ -325,25 +366,40 @@ impl Settings {
         let d = Settings::default();
         Settings {
             show_agent: v["showAgentPicker"].as_bool().unwrap_or(true),
-            scheme: Scheme::ALL.into_iter().find(|s| Some(s.name()) == v["appearance"].as_str()).unwrap_or_default(),
+            scheme: Scheme::ALL
+                .into_iter()
+                .find(|s| Some(s.name()) == v["appearance"].as_str())
+                .unwrap_or_default(),
             fold_user: v["foldUserMessages"].as_bool().unwrap_or(d.fold_user),
             terminal_placement: DockPlacement::parse(v["terminalPlacement"].as_str()),
             notify: NotifyKinds::from_json(&v["notifications"]),
             auto_accept: v["permissions"]["autoApprove"].as_bool().unwrap_or(false),
             project_auto_accept: v["permissions"]["projects"]
                 .as_object()
-                .map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_bool()?))).collect())
+                .map(|m| {
+                    m.iter()
+                        .filter_map(|(k, v)| Some((k.clone(), v.as_bool()?)))
+                        .collect()
+                })
                 .unwrap_or_default(),
             theme: theme_id(v["theme"].as_str().unwrap_or_default()),
             reduce_motion: ReduceMotion::parse(v["reduceMotion"].as_str()),
             text_renderer: TextRenderer::parse(v["textRenderer"].as_str()),
-            terminal_font: v["terminalFont"].as_u64().map_or(3, |i| (i as usize).min(TERMINAL_FONTS.len() - 1)),
+            terminal_font: v["terminalFont"]
+                .as_u64()
+                .map_or(3, |i| (i as usize).min(TERMINAL_FONTS.len() - 1)),
             ui_font: font_index(&UI_FONTS, v["uiFont"].as_str()),
             // Previous versions wrote the old default names into `settings.json` even when
             // untouched; migrate them to the new default OpenMono (`opencode#64797`).
-            code_font: font_index(&CODE_FONTS, v["codeFont"].as_str().filter(|&s| s != "IBM Plex Mono")),
+            code_font: font_index(
+                &CODE_FONTS,
+                v["codeFont"].as_str().filter(|&s| s != "IBM Plex Mono"),
+            ),
             ui_font_name: custom_name(&UI_FONTS, v["uiFont"].as_str()),
-            code_font_name: custom_name(&CODE_FONTS, v["codeFont"].as_str().filter(|&s| s != "IBM Plex Mono")),
+            code_font_name: custom_name(
+                &CODE_FONTS,
+                v["codeFont"].as_str().filter(|&s| s != "IBM Plex Mono"),
+            ),
             terminal_font_name: v["terminalFontName"]
                 .as_str()
                 .map(str::trim)
@@ -353,9 +409,21 @@ impl Settings {
             record_glitches: v["developer"]["rewind"].as_bool().unwrap_or(true),
             // Files from before the setting read as Desktop's default; Desktop nests it under
             // `appearance`, which here is the colour scheme.
-            tab_layout: TabLayout::parse(v["tabLayout"].as_str().or_else(|| v["appearance"]["tabLayout"].as_str())),
-            navigation: Navigation::parse(v["navigation"].as_str().or_else(|| v["appearance"]["navigation"].as_str())),
-            tab_grouping: TabGrouping::parse(v["tabGrouping"].as_str().or_else(|| v["appearance"]["tabGrouping"].as_str())),
+            tab_layout: TabLayout::parse(
+                v["tabLayout"]
+                    .as_str()
+                    .or_else(|| v["appearance"]["tabLayout"].as_str()),
+            ),
+            navigation: Navigation::parse(
+                v["navigation"]
+                    .as_str()
+                    .or_else(|| v["appearance"]["navigation"].as_str()),
+            ),
+            tab_grouping: TabGrouping::parse(
+                v["tabGrouping"]
+                    .as_str()
+                    .or_else(|| v["appearance"]["tabGrouping"].as_str()),
+            ),
             shared_side_panel: v["sharedSidePanel"].as_bool().unwrap_or(false),
             question_composer: v["questionComposer"].as_bool(),
             tab_groups: v["tabGroups"].as_bool(),
@@ -367,11 +435,19 @@ impl Settings {
             terminal_option_meta: v["terminal"]["optionAsMeta"].as_bool().unwrap_or(false),
             terminal_marks: v["terminal"]["marks"]
                 .as_array()
-                .map(|a| a.iter().filter_map(|m| m.as_str().map(str::to_owned)).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|m| m.as_str().map(str::to_owned))
+                        .collect()
+                })
                 .unwrap_or_default(),
             language: v["language"]
                 .as_str()
-                .filter(|l| opencode_i18n::locales().iter().any(|locale| locale.id() == *l))
+                .filter(|l| {
+                    opencode_i18n::locales()
+                        .iter()
+                        .any(|locale| locale.id() == *l)
+                })
                 .map(str::to_owned),
             start_in: StartIn::parse(v["workspaces"]["startIn"].as_str()),
             worktree: match v["workspaces"]["worktree"].as_str() {
@@ -395,20 +471,36 @@ impl Settings {
             question_submit: QuestionSubmitKey::parse(v["questionSubmitKey"].as_str()),
             pinch_zoom: v["pinchZoom"].as_bool().unwrap_or(d.pinch_zoom),
             spellcheck: v["spellcheck"].as_bool().unwrap_or(d.spellcheck),
-            keep_service_running: v["keepServiceRunning"].as_bool().unwrap_or(d.keep_service_running),
-            background_notice_shown: v["backgroundNoticeShown"].as_bool().unwrap_or(d.background_notice_shown),
+            keep_service_running: v["keepServiceRunning"]
+                .as_bool()
+                .unwrap_or(d.keep_service_running),
+            background_notice_shown: v["backgroundNoticeShown"]
+                .as_bool()
+                .unwrap_or(d.background_notice_shown),
             mobile_diff_wrap: v["mobileDiffWrap"].as_bool().unwrap_or(d.mobile_diff_wrap),
             mobile_titlebar: TitlebarPosition::parse(v["mobileTitlebarPosition"].as_str()),
             spellcheck_languages: v["spellcheckLanguages"]
                 .as_array()
-                .map(|a| a.iter().filter_map(|l| Some(l.as_str()?.to_owned())).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|l| Some(l.as_str()?.to_owned()))
+                        .collect()
+                })
                 .unwrap_or_default(),
             chatgpt_welcome_seen: v["chatgptPlanWelcomeSeen"].as_bool().unwrap_or(false),
             sidebar_organize: Organize::parse(v["sidebarOrganize"].as_str()),
-            sounds: if v["sounds"].is_object() { Sounds::from_json(&v["sounds"]) } else { Sounds::default() },
+            sounds: if v["sounds"].is_object() {
+                Sounds::from_json(&v["sounds"])
+            } else {
+                Sounds::default()
+            },
             keybinds: v["keybinds"]
                 .as_object()
-                .map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect())
+                .map(|m| {
+                    m.iter()
+                        .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+                        .collect()
+                })
                 .unwrap_or_default(),
             keep_screen_active: v["keepScreenActive"].as_bool().unwrap_or(false),
             timeline_detail: opencode_runtime::detail::Detail::from_json(&v["timelineDetail"]),
@@ -416,33 +508,49 @@ impl Settings {
             background_activity: BackgroundActivity::parse(v["backgroundActivity"].as_str()),
             turn_diffs: v["showTurnDiffs"].as_bool().unwrap_or(false),
             wrap_code_blocks: v["wrapCodeBlocks"].as_bool().unwrap_or(false),
-            scroll_to_bottom_on_submit: v["scrollToBottomOnSubmit"].as_bool().unwrap_or(d.scroll_to_bottom_on_submit),
+            scroll_to_bottom_on_submit: v["scrollToBottomOnSubmit"]
+                .as_bool()
+                .unwrap_or(d.scroll_to_bottom_on_submit),
             file_links: FileLinks::parse(v["fileLinks"].as_str()),
             new_navigation: new_navigation::NavigationSettings::from_json(&v["navigation"]),
+            custom_instructions: v["customInstructions"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
         }
     }
 
     /// Experimental › Organize vertical sidebar › Consolidated (`navigationPrototype`, `settings/model.tsx`).
     pub fn navigation_prototype(&self) -> bool {
-        !self.new_navigation_enabled() && self.sidebar_organize.effective() == Organize::Consolidated
+        !self.new_navigation_enabled()
+            && self.sidebar_organize.effective() == Organize::Consolidated
     }
 
     /// Search lives on Home and the sidebar has no Search button: Consolidated prototype, or New
     /// navigation's Sessions mode (`settings/model.tsx:659`, `opencode#67795`).
     pub fn home_search(&self) -> bool {
         self.navigation_prototype()
-            || (self.new_navigation_enabled() && self.new_navigation.mode == crate::new_navigation::NavMode::Sessions)
+            || (self.new_navigation_enabled()
+                && self.new_navigation.mode == crate::new_navigation::NavMode::Sessions)
     }
 
     /// The navigation prototype's List, else Tabs (`navigation`, `settings/model.tsx`).
     pub fn navigation(&self) -> Navigation {
-        if self.navigation_prototype() { self.navigation } else { Navigation::Tabs }
+        if self.navigation_prototype() {
+            self.navigation
+        } else {
+            Navigation::Tabs
+        }
     }
 
     /// How open tabs are grouped: only under Consolidated, else not at all (`tabGrouping`,
     /// `settings/model.tsx:538-540`).
     pub fn tab_grouping(&self) -> TabGrouping {
-        if self.navigation_prototype() { self.tab_grouping } else { TabGrouping::None }
+        if self.navigation_prototype() {
+            self.tab_grouping
+        } else {
+            TabGrouping::None
+        }
     }
 
     /// Whether the New navigation experiment is switched on and offered by this build.
@@ -454,17 +562,28 @@ impl Settings {
     pub fn effective_tab_layout(&self) -> TabLayout {
         if self.new_navigation_enabled() {
             return match (self.new_navigation.mode, self.new_navigation.tab_position) {
-                (new_navigation::NavMode::Tabs, new_navigation::TabPosition::Top) => TabLayout::Horizontal,
+                (new_navigation::NavMode::Tabs, new_navigation::TabPosition::Top) => {
+                    TabLayout::Horizontal
+                }
                 _ => TabLayout::Vertical,
             };
         }
-        let forced = self.navigation_prototype() && (self.navigation == Navigation::List || self.tab_layout == TabLayout::Inbox);
-        if forced { TabLayout::Vertical } else { self.tab_layout }
+        let forced = self.navigation_prototype()
+            && (self.navigation == Navigation::List || self.tab_layout == TabLayout::Inbox);
+        if forced {
+            TabLayout::Vertical
+        } else {
+            self.tab_layout
+        }
     }
 
     /// Where tabs sit under the prototype's Tabs mode (`tabPosition`), preserved while List forces side tabs.
     pub fn tab_position(&self) -> TabLayout {
-        if self.tab_layout == TabLayout::Horizontal { TabLayout::Horizontal } else { TabLayout::Vertical }
+        if self.tab_layout == TabLayout::Horizontal {
+            TabLayout::Horizontal
+        } else {
+            TabLayout::Vertical
+        }
     }
 
     /// The zoom as a whole percentage, as Appearance › Zoom names it.
@@ -496,8 +615,16 @@ pub fn families(settings: &Settings) -> (String, String) {
         }
     };
     (
-        pick(&settings.ui_font_name, &UI_FONTS[settings.ui_font.min(UI_FONTS.len() - 1)], &UI_FONTS[0]),
-        pick(&settings.code_font_name, &CODE_FONTS[settings.code_font.min(CODE_FONTS.len() - 1)], &CODE_FONTS[0]),
+        pick(
+            &settings.ui_font_name,
+            &UI_FONTS[settings.ui_font.min(UI_FONTS.len() - 1)],
+            &UI_FONTS[0],
+        ),
+        pick(
+            &settings.code_font_name,
+            &CODE_FONTS[settings.code_font.min(CODE_FONTS.len() - 1)],
+            &CODE_FONTS[0],
+        ),
     )
 }
 
@@ -508,7 +635,8 @@ fn theme_id(id: &str) -> String {
         return id.to_owned();
     }
     let all = opencode_ui::themes::all();
-    all.get(opencode_ui::themes::index(id)).map_or_else(|| opencode_ui::themes::DEFAULT.to_owned(), |t| t.id.clone())
+    all.get(opencode_ui::themes::index(id))
+        .map_or_else(|| opencode_ui::themes::DEFAULT.to_owned(), |t| t.id.clone())
 }
 
 /// The preferences, from memory (the boot packet before the first frame): Desktop's
@@ -538,7 +666,11 @@ pub fn open_settings_tx(host: &mut dyn SettingsHost, page: pages::Page, tx: &mut
     open_settings_inner(host, page, return_focus);
 }
 
-fn open_settings_inner(host: &mut dyn SettingsHost, page: pages::Page, return_focus: Option<String>) {
+fn open_settings_inner(
+    host: &mut dyn SettingsHost,
+    page: pages::Page,
+    return_focus: Option<String>,
+) {
     host.before_settings_open();
     // Settings' per-server pages start on the server of the page it opens over
     // (`SettingsSurface.server`'s `sourceServer`).
@@ -558,7 +690,9 @@ fn open_settings_inner(host: &mut dyn SettingsHost, page: pages::Page, return_fo
 
 /// Closes Settings, clears search / capture / focus, and notifies `OverlayStack` (no-op in a Settings window).
 pub fn close_settings(host: &mut dyn SettingsHost) {
-    if host.is_settings_window() { return; }
+    if host.is_settings_window() {
+        return;
+    }
     let was_open = host.settings_open();
     host.set_settings_open(false);
     search::clear(host);
@@ -567,7 +701,9 @@ pub fn close_settings(host: &mut dyn SettingsHost) {
     host.settings_pages_mut().console_expanded = false;
     pages::theme_picker::dispose(host);
     host.settings_pages_mut().blur_fields();
-    if was_open { host.on_overlay_closed(OVERLAY_ID); }
+    if was_open {
+        host.on_overlay_closed(OVERLAY_ID);
+    }
 }
 
 /// Changes preferences, persists only touched keys, and notifies sibling windows.
@@ -584,7 +720,9 @@ pub(crate) fn persist_settings_diff(persists: bool, before: &Value, settings: &S
     }
     let after = settings.to_json();
     let mut saved = load().to_json();
-    if let (Some(after), Some(saved), Some(before)) = (after.as_object(), saved.as_object_mut(), before.as_object()) {
+    if let (Some(after), Some(saved), Some(before)) =
+        (after.as_object(), saved.as_object_mut(), before.as_object())
+    {
         for (k, v) in after.iter().filter(|(k, v)| before.get(*k) != Some(*v)) {
             saved.insert(k.clone(), v.clone());
         }
@@ -621,7 +759,10 @@ pub fn settings_key(host: &mut dyn SettingsHost, ev: &KeyEvent, tx: &mut Tx) -> 
     if !host.settings_open() {
         return false;
     }
-    if pages::shortcuts::key(host, ev, tx) || pages::filter_page_key(host, ev, tx) || search::key(host, ev, tx) {
+    if pages::shortcuts::key(host, ev, tx)
+        || pages::filter_page_key(host, ev, tx)
+        || search::key(host, ev, tx)
+    {
         return true;
     }
     if ev.key == Key::Escape {
@@ -638,7 +779,9 @@ pub fn settings_key(host: &mut dyn SettingsHost, ev: &KeyEvent, tx: &mut Tx) -> 
 
 /// Escape or Back to app leaves Settings (no-op on root pages in a dedicated Settings window).
 pub fn back_to_app(host: &mut dyn SettingsHost, tx: &mut Tx) {
-    if host.is_settings_window() || host.try_navigate_back_from_settings(tx) { return; }
+    if host.is_settings_window() || host.try_navigate_back_from_settings(tx) {
+        return;
+    }
     close_settings(host);
     host.restore_focus_after_settings_close(tx);
 }
@@ -667,4 +810,3 @@ pub fn poll(host: &mut dyn SettingsHost, now: f64, tx: &mut Tx) -> bool {
     changed |= pages::projects::poll(host);
     changed
 }
-

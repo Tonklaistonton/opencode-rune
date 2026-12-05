@@ -25,7 +25,11 @@ const SHARED: [(&str, &str, &str); 28] = [
     ("questionComposer", "general", "questionComposer"),
     ("sharedSidePanel", "general", "sharedSidePanel"),
     ("sidebarOrganize", "general", "sidebarOrganize"),
-    ("mobileTitlebarPosition", "general", "mobileTitlebarPosition"),
+    (
+        "mobileTitlebarPosition",
+        "general",
+        "mobileTitlebarPosition",
+    ),
     ("mobileDiffWrap", "general", "mobileDiffWrap"),
     ("followUpBehavior", "general", "followUpBehavior"),
     ("questionSubmitKey", "general", "questionSubmitKey"),
@@ -55,10 +59,16 @@ pub fn load() -> Settings {
     let rune = storage::read_json(GLOBAL, RUNE).filter(Value::is_object);
     let v3 = storage::read_json(GLOBAL, V3).filter(Value::is_object);
     let language = storage::read_json(GLOBAL, LANGUAGE);
-    let before_split = rune.as_ref().is_some_and(|r| r.get("showAgentPicker").is_some());
+    let before_split = rune
+        .as_ref()
+        .is_some_and(|r| r.get("showAgentPicker").is_some());
     let flat = match (before_split, rune, v3) {
         (true, Some(rune), _) => rune,
-        (_, rune, v3) => flat(rune.unwrap_or_else(|| json!({})), v3.as_ref(), language.as_ref()),
+        (_, rune, v3) => flat(
+            rune.unwrap_or_else(|| json!({})),
+            v3.as_ref(),
+            language.as_ref(),
+        ),
     };
     let settings = Settings::from_json(&flat);
     if before_split {
@@ -74,12 +84,20 @@ pub fn save(settings: &Settings) {
     storage::update_json(GLOBAL, V3, |v3| {
         for (flat, section, key) in SHARED {
             let value = take(&mut rune, flat);
-            let Some(value) = value.map(|v| shared_value(flat, v)) else { continue };
-            let target = if section.is_empty() { &mut *v3 } else { object(v3, section) };
+            let Some(value) = value.map(|v| shared_value(flat, v)) else {
+                continue;
+            };
+            let target = if section.is_empty() {
+                &mut *v3
+            } else {
+                object(v3, section)
+            };
             target.insert(key.to_owned(), value);
         }
         // Desktop's required fields that the app doesn't set: its defaults.
-        object(v3, "appearance").entry("fontSize").or_insert(json!(14));
+        object(v3, "appearance")
+            .entry("fontSize")
+            .or_insert(json!(14));
     });
     if let Some(Value::Object(p)) = rune.get("permissions")
         && p.is_empty()
@@ -87,7 +105,9 @@ pub fn save(settings: &Settings) {
         rune.remove("permissions");
     }
     match rune.remove("language") {
-        Some(Value::String(locale)) => storage::write_json(GLOBAL, LANGUAGE, &json!({ "locale": locale })),
+        Some(Value::String(locale)) => {
+            storage::write_json(GLOBAL, LANGUAGE, &json!({ "locale": locale }))
+        }
         _ => storage::delete(GLOBAL, LANGUAGE),
     }
     storage::write_json(GLOBAL, RUNE, &Value::Object(rune));
@@ -95,11 +115,19 @@ pub fn save(settings: &Settings) {
 
 /// The flat form from the split rows.
 fn flat(mut rune: Value, v3: Option<&Value>, language: Option<&Value>) -> Value {
-    let Some(map) = rune.as_object_mut() else { return rune };
+    let Some(map) = rune.as_object_mut() else {
+        return rune;
+    };
     if let Some(v3) = v3 {
         for (flat, section, key) in SHARED {
-            let from = if section.is_empty() { v3.get(key) } else { v3.get(section).and_then(|s| s.get(key)) };
-            let Some(value) = from.filter(|v| !v.is_null()) else { continue };
+            let from = if section.is_empty() {
+                v3.get(key)
+            } else {
+                v3.get(section).and_then(|s| s.get(key))
+            };
+            let Some(value) = from.filter(|v| !v.is_null()) else {
+                continue;
+            };
             match flat.split_once('.') {
                 Some((outer, inner)) => {
                     object(map, outer).insert(inner.to_owned(), value.clone());
@@ -133,7 +161,11 @@ fn shared_value(flat: &str, value: Value) -> Value {
         "codeFont" => CODE_FONTS[0].name,
         _ => return value,
     };
-    if value.as_str() == Some(default) { json!("") } else { value }
+    if value.as_str() == Some(default) {
+        json!("")
+    } else {
+        value
+    }
 }
 
 /// `map[key]` as an object, made one when it isn't.
@@ -142,6 +174,8 @@ fn object<'a>(map: &'a mut Map<String, Value>, key: &str) -> &'a mut Map<String,
     if !slot.is_object() {
         *slot = Value::Object(Map::new());
     }
-    let Value::Object(m) = slot else { unreachable!("made an object above") };
+    let Value::Object(m) = slot else {
+        unreachable!("made an object above")
+    };
     m
 }

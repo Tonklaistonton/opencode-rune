@@ -147,7 +147,9 @@ pub fn step(state: &mut State, event: Event) -> Vec<Effect> {
             Vec::new()
         }
         Event::ListLoaded { outdated } => {
-            let Some(findings) = findings_mut(state) else { return Vec::new() };
+            let Some(findings) = findings_mut(state) else {
+                return Vec::new();
+            };
             // Keep a finding until a settled list either drops the target or agrees with its flag.
             findings.retain(|target, finding| {
                 outdated
@@ -157,18 +159,33 @@ pub fn step(state: &mut State, event: Event) -> Vec<Effect> {
             Vec::new()
         }
         Event::CheckRequested => match state {
-            State::Idle { next_id, findings, updating } => {
+            State::Idle {
+                next_id,
+                findings,
+                updating,
+            } => {
                 let attempt = *next_id;
                 let next = attempt + 1;
                 let findings = std::mem::take(findings);
                 let updating = std::mem::take(updating);
-                *state = State::Checking { attempt, next_id: next, findings, updating };
+                *state = State::Checking {
+                    attempt,
+                    next_id: next,
+                    findings,
+                    updating,
+                };
                 vec![Effect::Check { attempt }]
             }
             State::Checking { .. } | State::Unsupported { .. } | State::Disposed => Vec::new(),
         },
         Event::CheckSucceeded { attempt, outdated } => {
-            let State::Checking { attempt: cur, next_id, findings, updating } = state else {
+            let State::Checking {
+                attempt: cur,
+                next_id,
+                findings,
+                updating,
+            } = state
+            else {
                 return Vec::new();
             };
             if *cur != attempt {
@@ -182,14 +199,30 @@ pub fn step(state: &mut State, event: Event) -> Vec<Effect> {
                 let newer = findings.get(&target).is_some_and(|f| f.at > attempt)
                     || updating.iter().any(|item| item.target == target);
                 if !newer {
-                    findings.insert(target, Finding { outdated: is_outdated, at: attempt });
+                    findings.insert(
+                        target,
+                        Finding {
+                            outdated: is_outdated,
+                            at: attempt,
+                        },
+                    );
                 }
             }
-            *state = State::Idle { next_id: next, findings, updating };
+            *state = State::Idle {
+                next_id: next,
+                findings,
+                updating,
+            };
             Vec::new()
         }
         Event::CheckFailed { attempt, message } => {
-            let State::Checking { attempt: cur, next_id, findings, updating } = state else {
+            let State::Checking {
+                attempt: cur,
+                next_id,
+                findings,
+                updating,
+            } = state
+            else {
                 return Vec::new();
             };
             if *cur != attempt {
@@ -198,11 +231,20 @@ pub fn step(state: &mut State, event: Event) -> Vec<Effect> {
             let next = *next_id;
             let findings = std::mem::take(findings);
             let updating = std::mem::take(updating);
-            *state = State::Idle { next_id: next, findings, updating };
+            *state = State::Idle {
+                next_id: next,
+                findings,
+                updating,
+            };
             vec![Effect::Failed { message }]
         }
         Event::CheckUnsupported { attempt } => {
-            let State::Checking { attempt: cur, next_id, .. } = state else {
+            let State::Checking {
+                attempt: cur,
+                next_id,
+                ..
+            } = state
+            else {
                 return Vec::new();
             };
             if *cur != attempt {
@@ -221,7 +263,10 @@ pub fn step(state: &mut State, event: Event) -> Vec<Effect> {
             }
             let id = *next_id;
             *next_id = id + 1;
-            updating.push(RunningUpdate { id, target: target.clone() });
+            updating.push(RunningUpdate {
+                id,
+                target: target.clone(),
+            });
             vec![Effect::Update { id, target }]
         }
         Event::UpdateSucceeded { id } => {
@@ -232,7 +277,13 @@ pub fn step(state: &mut State, event: Event) -> Vec<Effect> {
                 return Vec::new();
             };
             let running = updating.remove(pos);
-            findings.insert(running.target, Finding { outdated: false, at: running.id });
+            findings.insert(
+                running.target,
+                Finding {
+                    outdated: false,
+                    at: running.id,
+                },
+            );
             vec![Effect::Refresh]
         }
         Event::UpdateFailed { id, message } => {
@@ -265,12 +316,20 @@ pub fn step(state: &mut State, event: Event) -> Vec<Effect> {
 /// What the Plugins tab shows for one package source (`pluginUpdateView`).
 pub fn view(state: &State, target: &str, listed_outdated: bool, listed_updating: bool) -> RowView {
     let (findings, updating) = match state {
-        State::Idle { findings, updating, .. } | State::Checking { findings, updating, .. } => (findings, updating),
+        State::Idle {
+            findings, updating, ..
+        }
+        | State::Checking {
+            findings, updating, ..
+        } => (findings, updating),
         State::Unsupported { .. } | State::Disposed => return RowView::default(),
     };
     let is_updating = listed_updating || updating.iter().any(|item| item.target == target);
     let is_outdated = findings.get(target).map_or(listed_outdated, |f| f.outdated);
-    RowView { outdated: is_outdated, updating: is_updating }
+    RowView {
+        outdated: is_outdated,
+        updating: is_updating,
+    }
 }
 
 pub fn checking(state: &State) -> bool {
@@ -294,7 +353,9 @@ pub fn package_flags(plugins: &[PluginInfo]) -> HashMap<String, bool> {
 
 fn next_id_of(state: &State) -> u64 {
     match state {
-        State::Idle { next_id, .. } | State::Checking { next_id, .. } | State::Unsupported { next_id } => *next_id,
+        State::Idle { next_id, .. }
+        | State::Checking { next_id, .. }
+        | State::Unsupported { next_id } => *next_id,
         State::Disposed => 0,
     }
 }
@@ -308,14 +369,26 @@ fn findings_mut(state: &mut State) -> Option<&mut HashMap<String, Finding>> {
 
 fn next_and_updating_mut(state: &mut State) -> Option<(&mut u64, &mut Vec<RunningUpdate>)> {
     match state {
-        State::Idle { next_id, updating, .. } | State::Checking { next_id, updating, .. } => Some((next_id, updating)),
+        State::Idle {
+            next_id, updating, ..
+        }
+        | State::Checking {
+            next_id, updating, ..
+        } => Some((next_id, updating)),
         State::Unsupported { .. } | State::Disposed => None,
     }
 }
 
-fn findings_and_updating_mut(state: &mut State) -> Option<(&mut HashMap<String, Finding>, &mut Vec<RunningUpdate>)> {
+fn findings_and_updating_mut(
+    state: &mut State,
+) -> Option<(&mut HashMap<String, Finding>, &mut Vec<RunningUpdate>)> {
     match state {
-        State::Idle { findings, updating, .. } | State::Checking { findings, updating, .. } => Some((findings, updating)),
+        State::Idle {
+            findings, updating, ..
+        }
+        | State::Checking {
+            findings, updating, ..
+        } => Some((findings, updating)),
         State::Unsupported { .. } | State::Disposed => None,
     }
 }

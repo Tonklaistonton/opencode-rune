@@ -60,14 +60,23 @@ fn format_config_value(v: &Value) -> String {
     if let Some(s) = v.as_str() {
         return s.trim().to_owned();
     }
-    let Some(obj) = v.as_object() else { return String::new() };
-    let (Some(provider), Some(model)) = (obj.get("providerID").and_then(Value::as_str), obj.get("model").and_then(Value::as_str)) else {
+    let Some(obj) = v.as_object() else {
+        return String::new();
+    };
+    let (Some(provider), Some(model)) = (
+        obj.get("providerID").and_then(Value::as_str),
+        obj.get("model").and_then(Value::as_str),
+    ) else {
         return String::new();
     };
     if provider.is_empty() || model.is_empty() {
         return String::new();
     }
-    match obj.get("variant").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+    match obj
+        .get("variant")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+    {
         Some(variant) => format!("{provider}/{model}#{variant}"),
         None => format!("{provider}/{model}"),
     }
@@ -76,7 +85,10 @@ fn format_config_value(v: &Value) -> String {
 /// Extracts the latest global-document `agents.title.model` from `GET /api/config` entries
 /// (`extractGlobalTitleModel`, `title-model.ts:30-36`).
 pub fn extract_global_title_model(entries: &[Value]) -> String {
-    let end = entries.iter().position(|e| e["type"] == "directory").unwrap_or(entries.len());
+    let end = entries
+        .iter()
+        .position(|e| e["type"] == "directory")
+        .unwrap_or(entries.len());
     entries[..end]
         .iter()
         .filter(|e| e["type"] == "document")
@@ -121,7 +133,11 @@ pub fn select(s: &mut dyn SettingsHost, value: String) {
     }
     s.spawn_job(SettingsJob::ForServer {
         server: key.clone(),
-        request: SettingsRequest::SetTitleModel { key, value, previous },
+        request: SettingsRequest::SetTitleModel {
+            key,
+            value,
+            previous,
+        },
     });
 }
 
@@ -139,7 +155,9 @@ fn build_menu(s: &dyn SettingsHost) -> Menu {
     let mut menu = Menu::new(t!("settings.models.titleModel.title"))
         .align(Align::End)
         .gap(4.0)
-        .item(Item::new("", t!("settings.models.titleModel.automatic")).checked(current.is_empty()));
+        .item(
+            Item::new("", t!("settings.models.titleModel.automatic")).checked(current.is_empty()),
+        );
 
     // Allow picking any connected model for title generation, even ones hidden from the primary coding picker.
     let mut models: Vec<&Model> = s.models().iter().filter(|m| m.speed.is_none()).collect();
@@ -147,7 +165,11 @@ fn build_menu(s: &dyn SettingsHost) -> Menu {
         Some(at) => (at, String::new()),
         None => (POPULAR.len(), m.group.to_lowercase()),
     };
-    models.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| rune::text::compare_names(&a.name, &b.name)));
+    models.sort_by(|a, b| {
+        rank(a)
+            .cmp(&rank(b))
+            .then_with(|| rune::text::compare_names(&a.name, &b.name))
+    });
     if models.is_empty() {
         return menu;
     }
@@ -161,7 +183,9 @@ fn build_menu(s: &dyn SettingsHost) -> Menu {
     }
 
     for (provider, items) in groups {
-        let group_label = items.first().map_or_else(|| provider.clone(), |m| m.group.clone());
+        let group_label = items
+            .first()
+            .map_or_else(|| provider.clone(), |m| m.group.clone());
         let mut sub = Menu::new(group_label.clone());
         for m in items {
             let base = format!("{}/{}", m.provider, m.id);
@@ -169,8 +193,10 @@ fn build_menu(s: &dyn SettingsHost) -> Menu {
                 let checked = current == base;
                 sub = sub.item(Item::new(base, m.name.clone()).checked(checked));
             } else {
-                let mut vsub = Menu::new(m.name.clone())
-                    .item(Item::new(base.clone(), t!("settings.models.titleModel.automatic")).checked(current == base));
+                let mut vsub = Menu::new(m.name.clone()).item(
+                    Item::new(base.clone(), t!("settings.models.titleModel.automatic"))
+                        .checked(current == base),
+                );
                 for v in &m.variants {
                     let full = format!("{base}#{v}");
                     let checked = current == full;
@@ -211,8 +237,10 @@ pub fn section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
             .child(text("/").font(CTRL).color(p.faint));
     }
     trigger_label = trigger_label.child(text(label_text).font(CTRL).color(p.text).truncate());
-    if let (Some(_), Some(variant)) = (selected, parsed.as_ref().and_then(|r| r.variant.as_deref())) {
-        trigger_label = trigger_label.child(text(capitalize(variant)).font(CTRL).color(p.faint).ml(4.0));
+    if let (Some(_), Some(variant)) = (selected, parsed.as_ref().and_then(|r| r.variant.as_deref()))
+    {
+        trigger_label =
+            trigger_label.child(text(capitalize(variant)).font(CTRL).color(p.faint).ml(4.0));
     }
 
     let trigger = row()
@@ -226,7 +254,11 @@ pub fn section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         .center_y()
         .radius(6.0)
         .focus_default(p)
-        .fill(if menu_open { p.pressed } else { Color::TRANSPARENT })
+        .fill(if menu_open {
+            p.pressed
+        } else {
+            Color::TRANSPARENT
+        })
         .hover(if menu_open { p.pressed } else { p.layer2 })
         .press(p.pressed)
         .menu_button(ANCHOR, |s: &mut H, tx: &mut Tx| {
@@ -278,5 +310,9 @@ pub fn section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         .key("settings-models-preferences")
         .w_full()
         .mb(12.0)
-        .child(crate::list(p, "settings-models-title-model-list", vec![row_el]))
+        .child(crate::list(
+            p,
+            "settings-models-title-model-list",
+            vec![row_el],
+        ))
 }

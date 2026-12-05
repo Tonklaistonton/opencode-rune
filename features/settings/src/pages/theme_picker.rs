@@ -8,7 +8,10 @@ use opencode_ui::palette::{Elevate as _, Pal};
 use opencode_ui::popover;
 use opencode_ui::theme_swatch;
 use opencode_ui::themes;
-use rune::{Align, Color, Cursor, Cx, El, Key, KeyEvent, Side, TextEdit, TextStyle, Transition, Tx, col, el, icon, row, rule, text};
+use rune::{
+    Align, Color, Cursor, Cx, El, Key, KeyEvent, Side, TextEdit, TextStyle, Transition, Tx, col,
+    el, icon, row, rule, text,
+};
 use rune_theme_opencode::icons as ic;
 
 use crate::host::SettingsHost;
@@ -47,8 +50,15 @@ pub enum NavDir {
 pub enum Preview {
     #[default]
     Idle,
-    Warming { id: String, attempt: u64, due: f64 },
-    Active { id: String, settling: Option<(String, u64, f64)> },
+    Warming {
+        id: String,
+        attempt: u64,
+        due: f64,
+    },
+    Active {
+        id: String,
+        settling: Option<(String, u64, f64)>,
+    },
 }
 
 impl Preview {
@@ -75,13 +85,29 @@ pub enum State {
 }
 
 pub enum Event {
-    Opened { committed_id: String },
-    Closed { restore_focus: bool },
-    QueryChanged { filtered_ids: Vec<String> },
-    KeyboardNav { direction: NavDir, filtered_ids: Vec<String> },
-    PointerMoved { id: String, now: f64 },
-    Tick { now: f64 },
-    Committed { id: String },
+    Opened {
+        committed_id: String,
+    },
+    Closed {
+        restore_focus: bool,
+    },
+    QueryChanged {
+        filtered_ids: Vec<String>,
+    },
+    KeyboardNav {
+        direction: NavDir,
+        filtered_ids: Vec<String>,
+    },
+    PointerMoved {
+        id: String,
+        now: f64,
+    },
+    Tick {
+        now: f64,
+    },
+    Committed {
+        id: String,
+    },
     Disposed,
 }
 
@@ -104,7 +130,10 @@ impl State {
     /// Currently previewed theme id, if hover warmup/settle or keyboard nav activated one.
     pub fn preview_id(&self) -> Option<&str> {
         match self {
-            Self::Open { preview: Preview::Active { id, .. }, .. } => Some(id.as_str()),
+            Self::Open {
+                preview: Preview::Active { id, .. },
+                ..
+            } => Some(id.as_str()),
             _ => None,
         }
     }
@@ -172,7 +201,12 @@ impl State {
                 vec![Effect::OverlayClosed]
             }
             Event::QueryChanged { filtered_ids } => {
-                let Self::Open { active_id, preview, .. } = self else { return Vec::new() };
+                let Self::Open {
+                    active_id, preview, ..
+                } = self
+                else {
+                    return Vec::new();
+                };
                 if filtered_ids.is_empty() {
                     active_id.clear();
                     *preview = Preview::Idle;
@@ -190,36 +224,72 @@ impl State {
                     }
                     Preview::Active { id, settling } => {
                         if !filtered_ids.iter().any(|x| x == id) {
-                            *preview = Preview::Active { id: active_id.clone(), settling: None };
-                        } else if settling.as_ref().is_some_and(|(sid, _, _)| !filtered_ids.iter().any(|x| x == sid)) {
+                            *preview = Preview::Active {
+                                id: active_id.clone(),
+                                settling: None,
+                            };
+                        } else if settling
+                            .as_ref()
+                            .is_some_and(|(sid, _, _)| !filtered_ids.iter().any(|x| x == sid))
+                        {
                             *settling = None;
                         }
                     }
                 }
                 Vec::new()
             }
-            Event::KeyboardNav { direction, filtered_ids } => {
-                let Self::Open { active_id, nav_source, preview, .. } = self else { return Vec::new() };
+            Event::KeyboardNav {
+                direction,
+                filtered_ids,
+            } => {
+                let Self::Open {
+                    active_id,
+                    nav_source,
+                    preview,
+                    ..
+                } = self
+                else {
+                    return Vec::new();
+                };
                 if filtered_ids.is_empty() {
                     return Vec::new();
                 }
                 let next_id = resolve_nav(direction, active_id, &filtered_ids);
                 *active_id = next_id.clone();
                 *nav_source = NavSource::Keyboard;
-                *preview = Preview::Active { id: next_id.clone(), settling: None };
+                *preview = Preview::Active {
+                    id: next_id.clone(),
+                    settling: None,
+                };
                 vec![Effect::ScrollIntoView(next_id)]
             }
             Event::PointerMoved { id, now } => {
-                let Self::Open { active_id, nav_source, preview, .. } = self else { return Vec::new() };
+                let Self::Open {
+                    active_id,
+                    nav_source,
+                    preview,
+                    ..
+                } = self
+                else {
+                    return Vec::new();
+                };
                 *active_id = id.clone();
                 *nav_source = NavSource::Pointer;
                 match preview {
                     Preview::Idle => {
                         let due = now + HOVER_WARMUP_SECS;
-                        *preview = Preview::Warming { id, attempt: 1, due };
+                        *preview = Preview::Warming {
+                            id,
+                            attempt: 1,
+                            due,
+                        };
                         vec![Effect::WakeAt(due)]
                     }
-                    Preview::Warming { id: wid, attempt, due } => {
+                    Preview::Warming {
+                        id: wid,
+                        attempt,
+                        due,
+                    } => {
                         if *wid == id {
                             return Vec::new();
                         }
@@ -246,11 +316,16 @@ impl State {
                 }
             }
             Event::Tick { now } => {
-                let Self::Open { preview, .. } = self else { return Vec::new() };
+                let Self::Open { preview, .. } = self else {
+                    return Vec::new();
+                };
                 match preview {
                     Preview::Warming { id, due, .. } if now + 1e-6 >= *due => {
                         let target = id.clone();
-                        *preview = Preview::Active { id: target, settling: None };
+                        *preview = Preview::Active {
+                            id: target,
+                            settling: None,
+                        };
                         Vec::new()
                     }
                     Preview::Active { id, settling } => {
@@ -278,9 +353,19 @@ fn resolve_nav(dir: NavDir, active_id: &str, ids: &[String]) -> String {
         NavDir::Next | NavDir::Prev => {
             let idx = ids.iter().position(|x| x == active_id);
             match idx {
-                None => if dir == NavDir::Next { ids[0].clone() } else { ids[len - 1].clone() },
+                None => {
+                    if dir == NavDir::Next {
+                        ids[0].clone()
+                    } else {
+                        ids[len - 1].clone()
+                    }
+                }
                 Some(i) => {
-                    let next = if dir == NavDir::Next { (i + 1) % len } else { (i + len - 1) % len };
+                    let next = if dir == NavDir::Next {
+                        (i + 1) % len
+                    } else {
+                        (i + len - 1) % len
+                    };
                     ids[next].clone()
                 }
             }
@@ -296,7 +381,9 @@ fn filtered_theme_ids(query: &str) -> Vec<String> {
         return list.iter().map(|t| t.id.clone()).collect();
     }
     list.iter()
-        .filter(|t| t.name.to_lowercase().contains(&trimmed) || t.id.to_lowercase().contains(&trimmed))
+        .filter(|t| {
+            t.name.to_lowercase().contains(&trimmed) || t.id.to_lowercase().contains(&trimmed)
+        })
         .map(|t| t.id.clone())
         .collect()
 }
@@ -314,7 +401,9 @@ pub fn dispatch(host: &mut dyn SettingsHost, event: Event, tx: &mut Tx) {
             Effect::FocusInput => tx.focus(INPUT_KEY, false),
             Effect::FocusTrigger => tx.focus(TRIGGER_KEY, true),
             Effect::ScrollIntoView(id) => tx.scroll_into_view(option_key(&id)),
-            Effect::OverlayOpened => host.on_overlay_opened(OVERLAY_ID, Some(TRIGGER_KEY.to_owned())),
+            Effect::OverlayOpened => {
+                host.on_overlay_opened(OVERLAY_ID, Some(TRIGGER_KEY.to_owned()))
+            }
             Effect::OverlayClosed => host.on_overlay_closed(OVERLAY_ID),
         }
     }
@@ -331,7 +420,11 @@ pub fn dispose(host: &mut dyn SettingsHost) {
 
 /// Advances hover warmup / settle timers so live theme previews apply smoothly.
 pub fn poll(host: &mut dyn SettingsHost, now: f64, tx: &mut Tx) -> bool {
-    let before = host.settings_pages().theme_picker.preview_id().map(str::to_owned);
+    let before = host
+        .settings_pages()
+        .theme_picker
+        .preview_id()
+        .map(str::to_owned);
     let has_timer = match &host.settings_pages().theme_picker {
         State::Open { preview, .. } => preview.next_due().is_some(),
         State::Closed => false,
@@ -340,7 +433,11 @@ pub fn poll(host: &mut dyn SettingsHost, now: f64, tx: &mut Tx) -> bool {
         return false;
     }
     dispatch(host, Event::Tick { now }, tx);
-    let after = host.settings_pages().theme_picker.preview_id().map(str::to_owned);
+    let after = host
+        .settings_pages()
+        .theme_picker
+        .preview_id()
+        .map(str::to_owned);
     if before != after {
         tx.instant();
         true
@@ -351,7 +448,10 @@ pub fn poll(host: &mut dyn SettingsHost, now: f64, tx: &mut Tx) -> bool {
 
 /// Handles keyboard navigation while the theme picker popover is open.
 pub fn key(host: &mut dyn SettingsHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let State::Open { query, active_id, .. } = &host.settings_pages().theme_picker else {
+    let State::Open {
+        query, active_id, ..
+    } = &host.settings_pages().theme_picker
+    else {
         return false;
     };
     let q = query.text.clone();
@@ -360,22 +460,50 @@ pub fn key(host: &mut dyn SettingsHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match &ev.key {
         Key::Down if no_mod => {
             tx.instant();
-            dispatch(host, Event::KeyboardNav { direction: NavDir::Next, filtered_ids: filtered_theme_ids(&q) }, tx);
+            dispatch(
+                host,
+                Event::KeyboardNav {
+                    direction: NavDir::Next,
+                    filtered_ids: filtered_theme_ids(&q),
+                },
+                tx,
+            );
             true
         }
         Key::Up if no_mod => {
             tx.instant();
-            dispatch(host, Event::KeyboardNav { direction: NavDir::Prev, filtered_ids: filtered_theme_ids(&q) }, tx);
+            dispatch(
+                host,
+                Event::KeyboardNav {
+                    direction: NavDir::Prev,
+                    filtered_ids: filtered_theme_ids(&q),
+                },
+                tx,
+            );
             true
         }
         Key::Home if no_mod && q.is_empty() => {
             tx.instant();
-            dispatch(host, Event::KeyboardNav { direction: NavDir::First, filtered_ids: filtered_theme_ids(&q) }, tx);
+            dispatch(
+                host,
+                Event::KeyboardNav {
+                    direction: NavDir::First,
+                    filtered_ids: filtered_theme_ids(&q),
+                },
+                tx,
+            );
             true
         }
         Key::End if no_mod && q.is_empty() => {
             tx.instant();
-            dispatch(host, Event::KeyboardNav { direction: NavDir::Last, filtered_ids: filtered_theme_ids(&q) }, tx);
+            dispatch(
+                host,
+                Event::KeyboardNav {
+                    direction: NavDir::Last,
+                    filtered_ids: filtered_theme_ids(&q),
+                },
+                tx,
+            );
             true
         }
         Key::Enter if no_mod => {
@@ -388,7 +516,13 @@ pub fn key(host: &mut dyn SettingsHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Escape | Key::Tab => {
             tx.instant();
-            dispatch(host, Event::Closed { restore_focus: true }, tx);
+            dispatch(
+                host,
+                Event::Closed {
+                    restore_focus: true,
+                },
+                tx,
+            );
             true
         }
         _ => false,
@@ -396,7 +530,12 @@ pub fn key(host: &mut dyn SettingsHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// Compact inline trigger button with 5-band swatch, committed theme name, and chevron.
-pub fn trigger<H: SettingsHost + 'static>(s: &H, p: &Pal, committed_id: &str, committed_name: &str) -> El {
+pub fn trigger<H: SettingsHost + 'static>(
+    s: &H,
+    p: &Pal,
+    committed_id: &str,
+    committed_name: &str,
+) -> El {
     let open = s.settings_pages().theme_picker.is_open();
     let swatch = theme_swatch::resolve(committed_id, p.dark, p);
     let id_for_open = committed_id.to_owned();
@@ -419,13 +558,30 @@ pub fn trigger<H: SettingsHost + 'static>(s: &H, p: &Pal, committed_id: &str, co
         .on_press_tx(move |s: &mut H, tx: &mut Tx| {
             tx.instant();
             if s.settings_pages().theme_picker.is_open() {
-                dispatch(s, Event::Closed { restore_focus: false }, tx);
+                dispatch(
+                    s,
+                    Event::Closed {
+                        restore_focus: false,
+                    },
+                    tx,
+                );
             } else {
-                dispatch(s, Event::Opened { committed_id: id_for_open.clone() }, tx);
+                dispatch(
+                    s,
+                    Event::Opened {
+                        committed_id: id_for_open.clone(),
+                    },
+                    tx,
+                );
             }
         })
         .child(theme_swatch::view(p, swatch))
-        .child(text(committed_name.to_owned()).font(TRIGGER_TEXT).color(p.text).truncate())
+        .child(
+            text(committed_name.to_owned())
+                .font(TRIGGER_TEXT)
+                .color(p.text)
+                .truncate(),
+        )
         .child(
             icon(&ic::CHEVRON_DOWN, 14.0)
                 .color(p.icon_muted)
@@ -439,7 +595,10 @@ pub fn overlay<H: SettingsHost + 'static>(s: &H, p: &Pal, _cx: &Cx<H>) -> Vec<El
     if !s.settings_open() {
         return Vec::new();
     }
-    let State::Open { query, active_id, .. } = &s.settings_pages().theme_picker else {
+    let State::Open {
+        query, active_id, ..
+    } = &s.settings_pages().theme_picker
+    else {
         return Vec::new();
     };
     let themes_all = themes::all();
@@ -458,7 +617,13 @@ pub fn overlay<H: SettingsHost + 'static>(s: &H, p: &Pal, _cx: &Cx<H>) -> Vec<El
                 State::Open { query, .. } => query.text.clone(),
                 State::Closed => return,
             };
-            dispatch(s, Event::QueryChanged { filtered_ids: filtered_theme_ids(&q) }, tx);
+            dispatch(
+                s,
+                Event::QueryChanged {
+                    filtered_ids: filtered_theme_ids(&q),
+                },
+                tx,
+            );
         })
         .on_input_key(|s: &mut H, ev, tx: &mut Tx| key(s, ev, tx));
 
@@ -478,10 +643,20 @@ pub fn overlay<H: SettingsHost + 'static>(s: &H, p: &Pal, _cx: &Cx<H>) -> Vec<El
                     *query = TextEdit::new("");
                     query.focused = true;
                 }
-                dispatch(s, Event::QueryChanged { filtered_ids: filtered_theme_ids("") }, tx);
+                dispatch(
+                    s,
+                    Event::QueryChanged {
+                        filtered_ids: filtered_theme_ids(""),
+                    },
+                    tx,
+                );
                 tx.focus(INPUT_KEY, false);
             })
-            .child(icon(&ic::CLOSE, 14.0).color(p.icon_faint).group_color(p.icon))
+            .child(
+                icon(&ic::CLOSE, 14.0)
+                    .color(p.icon_faint)
+                    .group_color(p.icon),
+            )
     });
 
     let search_row = row()
@@ -532,14 +707,27 @@ pub fn overlay<H: SettingsHost + 'static>(s: &H, p: &Pal, _cx: &Cx<H>) -> Vec<El
                 .on_hover_change(move |s: &mut H, inside, tx: &mut Tx| {
                     if inside {
                         let now = s.clock();
-                        dispatch(s, Event::PointerMoved { id: hover_id.clone(), now }, tx);
+                        dispatch(
+                            s,
+                            Event::PointerMoved {
+                                id: hover_id.clone(),
+                                now,
+                            },
+                            tx,
+                        );
                     } else {
                         tx.live_only();
                     }
                 })
                 .on_press_tx(move |s: &mut H, tx: &mut Tx| {
                     tx.instant();
-                    dispatch(s, Event::Committed { id: commit_id.clone() }, tx);
+                    dispatch(
+                        s,
+                        Event::Committed {
+                            id: commit_id.clone(),
+                        },
+                        tx,
+                    );
                 })
                 .child(
                     row()
@@ -561,11 +749,7 @@ pub fn overlay<H: SettingsHost + 'static>(s: &H, p: &Pal, _cx: &Cx<H>) -> Vec<El
         // Matches `<MenuScroll>` in `packages/app/src/settings/appearance/theme-picker.tsx`.
         opencode_ui::scroller::scroller("settings-theme-picker-scroll")
             .bar(opencode_ui::scroller::Bar::MenuScroll)
-            .build::<H>(
-                p,
-                col().w_full().max_h(312.0).shrink().min_h(0.0),
-                list,
-            )
+            .build::<H>(p, col().w_full().max_h(312.0).shrink().min_h(0.0), list)
     };
 
     // The clip goes on a child: on the surface it would clip the popover's own `p.floating`
@@ -601,7 +785,13 @@ pub fn overlay<H: SettingsHost + 'static>(s: &H, p: &Pal, _cx: &Cx<H>) -> Vec<El
         .focusable(false)
         .on_press_tx(|s: &mut H, tx: &mut Tx| {
             tx.instant();
-            dispatch(s, Event::Closed { restore_focus: false }, tx);
+            dispatch(
+                s,
+                Event::Closed {
+                    restore_focus: false,
+                },
+                tx,
+            );
         });
 
     let placed = surface

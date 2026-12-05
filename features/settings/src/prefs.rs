@@ -9,7 +9,11 @@ pub trait Choice: Copy + PartialEq + Default + 'static {
     fn label(self) -> &'static str;
 
     fn parse(name: Option<&str>) -> Self {
-        Self::ALL.iter().copied().find(|c| Some(c.name()) == name).unwrap_or_default()
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|c| Some(c.name()) == name)
+            .unwrap_or_default()
     }
 }
 
@@ -87,7 +91,10 @@ impl QuestionSubmitKey {
 
     /// Desktop's default when missing or unknown.
     pub fn parse(name: Option<&str>) -> Self {
-        Self::ALL.into_iter().find(|c| Some(c.name()) == name).unwrap_or_default()
+        Self::ALL
+            .into_iter()
+            .find(|c| Some(c.name()) == name)
+            .unwrap_or_default()
     }
 
     /// The Enter that does the other thing, as the row's description names it
@@ -138,9 +145,15 @@ impl Choice for FileLinks {
 
     fn label(self) -> &'static str {
         match self {
-            FileLinks::SidePanel => opencode_i18n::t!("rune.settings.timeline.row.fileLinks.sidePanel"),
-            FileLinks::FileManager if cfg!(target_os = "macos") => opencode_i18n::t!("session.header.reveal.finder"),
-            FileLinks::FileManager if cfg!(windows) => opencode_i18n::t!("session.header.reveal.fileExplorer"),
+            FileLinks::SidePanel => {
+                opencode_i18n::t!("rune.settings.timeline.row.fileLinks.sidePanel")
+            }
+            FileLinks::FileManager if cfg!(target_os = "macos") => {
+                opencode_i18n::t!("session.header.reveal.finder")
+            }
+            FileLinks::FileManager if cfg!(windows) => {
+                opencode_i18n::t!("session.header.reveal.fileExplorer")
+            }
             FileLinks::FileManager => opencode_i18n::t!("session.header.reveal.containingFolder"),
         }
     }
@@ -171,8 +184,15 @@ impl Organize {
     /// (`SettingsConfig`); the updater and the app's folders read theirs and are not asked here.
     pub fn options() -> &'static [Organize] {
         let channel = crate::build_channel();
-        if !cfg!(target_arch = "wasm32") && (matches!(channel, "local" | "dev") || channel.starts_with("pr-")) {
-            &[Organize::List, Organize::Customize, Organize::Recent, Organize::Consolidated]
+        if !cfg!(target_arch = "wasm32")
+            && (matches!(channel, "local" | "dev") || channel.starts_with("pr-"))
+        {
+            &[
+                Organize::List,
+                Organize::Customize,
+                Organize::Recent,
+                Organize::Consolidated,
+            ]
         } else {
             &[Organize::List, Organize::Customize]
         }
@@ -189,7 +209,11 @@ impl Organize {
                 Organize::Customize
             };
         }
-        if Organize::options().contains(&self) { self } else { Organize::default() }
+        if Organize::options().contains(&self) {
+            self
+        } else {
+            Organize::default()
+        }
     }
 }
 
@@ -247,15 +271,72 @@ impl crate::Settings {
 
 /// Desktop's sound effects (`shell/notifications/sound.ts`), by id and label key.
 pub const SOUNDS: &[(&str, opencode_i18n::Key)] = &[
-    ("alert-01", opencode_i18n::key!("sound.option.alert01")), ("alert-02", opencode_i18n::key!("sound.option.alert02")), ("alert-03", opencode_i18n::key!("sound.option.alert03")), ("alert-04", opencode_i18n::key!("sound.option.alert04")), ("alert-05", opencode_i18n::key!("sound.option.alert05")),
-    ("alert-06", opencode_i18n::key!("sound.option.alert06")), ("alert-07", opencode_i18n::key!("sound.option.alert07")), ("alert-08", opencode_i18n::key!("sound.option.alert08")), ("alert-09", opencode_i18n::key!("sound.option.alert09")), ("alert-10", opencode_i18n::key!("sound.option.alert10")),
-    ("bip-bop-01", opencode_i18n::key!("sound.option.bipbop01")), ("bip-bop-02", opencode_i18n::key!("sound.option.bipbop02")), ("bip-bop-03", opencode_i18n::key!("sound.option.bipbop03")), ("bip-bop-04", opencode_i18n::key!("sound.option.bipbop04")), ("bip-bop-05", opencode_i18n::key!("sound.option.bipbop05")),
-    ("bip-bop-06", opencode_i18n::key!("sound.option.bipbop06")), ("bip-bop-07", opencode_i18n::key!("sound.option.bipbop07")), ("bip-bop-08", opencode_i18n::key!("sound.option.bipbop08")), ("bip-bop-09", opencode_i18n::key!("sound.option.bipbop09")), ("bip-bop-10", opencode_i18n::key!("sound.option.bipbop10")),
-    ("staplebops-01", opencode_i18n::key!("sound.option.staplebops01")), ("staplebops-02", opencode_i18n::key!("sound.option.staplebops02")), ("staplebops-03", opencode_i18n::key!("sound.option.staplebops03")), ("staplebops-04", opencode_i18n::key!("sound.option.staplebops04")),
-    ("staplebops-05", opencode_i18n::key!("sound.option.staplebops05")), ("staplebops-06", opencode_i18n::key!("sound.option.staplebops06")), ("staplebops-07", opencode_i18n::key!("sound.option.staplebops07")),
-    ("nope-01", opencode_i18n::key!("sound.option.nope01")), ("nope-02", opencode_i18n::key!("sound.option.nope02")), ("nope-03", opencode_i18n::key!("sound.option.nope03")), ("nope-04", opencode_i18n::key!("sound.option.nope04")), ("nope-05", opencode_i18n::key!("sound.option.nope05")), ("nope-06", opencode_i18n::key!("sound.option.nope06")),
-    ("nope-07", opencode_i18n::key!("sound.option.nope07")), ("nope-08", opencode_i18n::key!("sound.option.nope08")), ("nope-09", opencode_i18n::key!("sound.option.nope09")), ("nope-10", opencode_i18n::key!("sound.option.nope10")), ("nope-11", opencode_i18n::key!("sound.option.nope11")), ("nope-12", opencode_i18n::key!("sound.option.nope12")),
-    ("yup-01", opencode_i18n::key!("sound.option.yup01")), ("yup-02", opencode_i18n::key!("sound.option.yup02")), ("yup-03", opencode_i18n::key!("sound.option.yup03")), ("yup-04", opencode_i18n::key!("sound.option.yup04")), ("yup-05", opencode_i18n::key!("sound.option.yup05")), ("yup-06", opencode_i18n::key!("sound.option.yup06")),
+    ("alert-01", opencode_i18n::key!("sound.option.alert01")),
+    ("alert-02", opencode_i18n::key!("sound.option.alert02")),
+    ("alert-03", opencode_i18n::key!("sound.option.alert03")),
+    ("alert-04", opencode_i18n::key!("sound.option.alert04")),
+    ("alert-05", opencode_i18n::key!("sound.option.alert05")),
+    ("alert-06", opencode_i18n::key!("sound.option.alert06")),
+    ("alert-07", opencode_i18n::key!("sound.option.alert07")),
+    ("alert-08", opencode_i18n::key!("sound.option.alert08")),
+    ("alert-09", opencode_i18n::key!("sound.option.alert09")),
+    ("alert-10", opencode_i18n::key!("sound.option.alert10")),
+    ("bip-bop-01", opencode_i18n::key!("sound.option.bipbop01")),
+    ("bip-bop-02", opencode_i18n::key!("sound.option.bipbop02")),
+    ("bip-bop-03", opencode_i18n::key!("sound.option.bipbop03")),
+    ("bip-bop-04", opencode_i18n::key!("sound.option.bipbop04")),
+    ("bip-bop-05", opencode_i18n::key!("sound.option.bipbop05")),
+    ("bip-bop-06", opencode_i18n::key!("sound.option.bipbop06")),
+    ("bip-bop-07", opencode_i18n::key!("sound.option.bipbop07")),
+    ("bip-bop-08", opencode_i18n::key!("sound.option.bipbop08")),
+    ("bip-bop-09", opencode_i18n::key!("sound.option.bipbop09")),
+    ("bip-bop-10", opencode_i18n::key!("sound.option.bipbop10")),
+    (
+        "staplebops-01",
+        opencode_i18n::key!("sound.option.staplebops01"),
+    ),
+    (
+        "staplebops-02",
+        opencode_i18n::key!("sound.option.staplebops02"),
+    ),
+    (
+        "staplebops-03",
+        opencode_i18n::key!("sound.option.staplebops03"),
+    ),
+    (
+        "staplebops-04",
+        opencode_i18n::key!("sound.option.staplebops04"),
+    ),
+    (
+        "staplebops-05",
+        opencode_i18n::key!("sound.option.staplebops05"),
+    ),
+    (
+        "staplebops-06",
+        opencode_i18n::key!("sound.option.staplebops06"),
+    ),
+    (
+        "staplebops-07",
+        opencode_i18n::key!("sound.option.staplebops07"),
+    ),
+    ("nope-01", opencode_i18n::key!("sound.option.nope01")),
+    ("nope-02", opencode_i18n::key!("sound.option.nope02")),
+    ("nope-03", opencode_i18n::key!("sound.option.nope03")),
+    ("nope-04", opencode_i18n::key!("sound.option.nope04")),
+    ("nope-05", opencode_i18n::key!("sound.option.nope05")),
+    ("nope-06", opencode_i18n::key!("sound.option.nope06")),
+    ("nope-07", opencode_i18n::key!("sound.option.nope07")),
+    ("nope-08", opencode_i18n::key!("sound.option.nope08")),
+    ("nope-09", opencode_i18n::key!("sound.option.nope09")),
+    ("nope-10", opencode_i18n::key!("sound.option.nope10")),
+    ("nope-11", opencode_i18n::key!("sound.option.nope11")),
+    ("nope-12", opencode_i18n::key!("sound.option.nope12")),
+    ("yup-01", opencode_i18n::key!("sound.option.yup01")),
+    ("yup-02", opencode_i18n::key!("sound.option.yup02")),
+    ("yup-03", opencode_i18n::key!("sound.option.yup03")),
+    ("yup-04", opencode_i18n::key!("sound.option.yup04")),
+    ("yup-05", opencode_i18n::key!("sound.option.yup05")),
+    ("yup-06", opencode_i18n::key!("sound.option.yup06")),
 ];
 
 /// What each event plays (`sounds`): a sound id, or `None` for none.
@@ -284,10 +365,14 @@ impl Default for Sounds {
 
 impl Sounds {
     pub fn to_json(&self) -> serde_json::Value {
-        let pair = |s: &Option<String>, d: &str| (s.is_some(), s.clone().unwrap_or_else(|| d.to_owned()));
+        let pair =
+            |s: &Option<String>, d: &str| (s.is_some(), s.clone().unwrap_or_else(|| d.to_owned()));
         let d = Sounds::default();
         let (ae, a) = pair(&self.agent, d.agent.as_deref().unwrap_or_default());
-        let (pe, p) = pair(&self.permissions, d.permissions.as_deref().unwrap_or_default());
+        let (pe, p) = pair(
+            &self.permissions,
+            d.permissions.as_deref().unwrap_or_default(),
+        );
         let (qe, q) = pair(&self.questions, d.questions.as_deref().unwrap_or_default());
         let (ee, e) = pair(&self.errors, d.errors.as_deref().unwrap_or_default());
         serde_json::json!({
@@ -301,7 +386,14 @@ impl Sounds {
         let d = Sounds::default();
         let read = |kind: &str, d: &Option<String>| {
             let on = v[format!("{kind}Enabled")].as_bool().unwrap_or(true);
-            on.then(|| v[kind].as_str().filter(|id| SOUNDS.iter().any(|(s, _)| s == id)).map(str::to_owned).or_else(|| d.clone())).flatten()
+            on.then(|| {
+                v[kind]
+                    .as_str()
+                    .filter(|id| SOUNDS.iter().any(|(s, _)| s == id))
+                    .map(str::to_owned)
+                    .or_else(|| d.clone())
+            })
+            .flatten()
         };
         Sounds {
             agent: read("agent", &d.agent),

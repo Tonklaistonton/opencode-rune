@@ -4,7 +4,9 @@
 
 use rune::{FontSmoothing, SmoothingSupport};
 
-pub use opencode_runtime::{DockPlacement, NotifyKind, NotifyKinds, ZOOM_LEVELS, ZOOM_MAX, ZOOM_MIN, step_zoom};
+pub use opencode_runtime::{
+    DockPlacement, NotifyKind, NotifyKinds, ZOOM_LEVELS, ZOOM_MAX, ZOOM_MIN, step_zoom,
+};
 
 /// Desktop's colour scheme preference (`appearance`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -36,7 +38,10 @@ impl Scheme {
 
     /// `"system"`, `"light"` or `"dark"`; the system's otherwise.
     pub fn parse(name: &str) -> Scheme {
-        Self::ALL.into_iter().find(|s| s.name() == name).unwrap_or_default()
+        Self::ALL
+            .into_iter()
+            .find(|s| s.name() == name)
+            .unwrap_or_default()
     }
 
     /// Maps this preference to Rune's native window color scheme (`App::color_scheme`,
@@ -82,7 +87,10 @@ impl TabLayout {
     }
 
     pub fn parse(s: Option<&str>) -> TabLayout {
-        Self::ALL.into_iter().find(|l| Some(l.name()) == s).unwrap_or_default()
+        Self::ALL
+            .into_iter()
+            .find(|l| Some(l.name()) == s)
+            .unwrap_or_default()
     }
 
     /// Side tabs and Inbox have a sidebar; top tabs have none, so ⇧⌘B does nothing there.
@@ -120,7 +128,10 @@ impl ReduceMotion {
     }
 
     pub fn parse(s: Option<&str>) -> ReduceMotion {
-        Self::ALL.into_iter().find(|m| Some(m.name()) == s).unwrap_or_default()
+        Self::ALL
+            .into_iter()
+            .find(|m| Some(m.name()) == s)
+            .unwrap_or_default()
     }
 }
 
@@ -178,7 +189,10 @@ impl TextRenderer {
             Some("classic") if cfg!(target_os = "macos") => Self::RetinaLike,
             Some("classic") => Self::ChromiumLike,
             Some("first") => Self::First,
-            _ => Self::ALL.into_iter().find(|r| Some(r.name()) == s).unwrap_or_default(),
+            _ => Self::ALL
+                .into_iter()
+                .find(|r| Some(r.name()) == s)
+                .unwrap_or_default(),
         }
     }
 
@@ -191,7 +205,9 @@ impl TextRenderer {
             Self::WindfoilChromium => t!("rune.textRendering.windfoilChromium"),
             Self::Slug => t!("rune.textRendering.slug"),
             Self::WindfoilRgb => t!("rune.textRendering.windfoilRgb"),
-            Self::ChromiumLike if cfg!(target_os = "windows") => t!("rune.textRendering.chromium.windows"),
+            Self::ChromiumLike if cfg!(target_os = "windows") => {
+                t!("rune.textRendering.chromium.windows")
+            }
             Self::ChromiumLike => t!("rune.textRendering.chromium"),
             Self::ClearType => t!("rune.textRendering.cleartype"),
             Self::RetinaLike => t!("rune.textRendering.retina"),
@@ -202,7 +218,11 @@ impl TextRenderer {
 
     /// What Default draws: CoreText without font smoothing on macOS, Rune's default elsewhere.
     pub fn default_mode() -> FontSmoothing {
-        if Self::mac_default() { FontSmoothing::Off } else { FontSmoothing::default() }
+        if Self::mac_default() {
+            FontSmoothing::Off
+        } else {
+            FontSmoothing::default()
+        }
     }
 
     fn mac_default() -> bool {
@@ -285,13 +305,21 @@ pub fn font_index(fonts: &[Font], name: Option<&str>) -> usize {
 /// for one of them or none.
 pub fn custom_name(fonts: &[Font], name: Option<&str>) -> String {
     let name = name.map(str::trim).unwrap_or("");
-    if fonts.iter().any(|f| f.name == name) { String::new() } else { name.to_owned() }
+    if fonts.iter().any(|f| f.name == name) {
+        String::new()
+    } else {
+        name.to_owned()
+    }
 }
 
 /// `name` in a CSS family list (Desktop's settings `family`): bare when it is one word,
 /// quoted otherwise.
 pub fn css_family(name: &str) -> String {
-    if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_') {
+    if !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+    {
         return name.to_owned();
     }
     format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\\\""))
@@ -308,7 +336,13 @@ pub enum TerminalMarkShell {
 }
 
 impl TerminalMarkShell {
-    pub const ALL: [Self; 5] = [Self::Pwsh, Self::PowerShell, Self::Cmd, Self::GitBash, Self::Wsl];
+    pub const ALL: [Self; 5] = [
+        Self::Pwsh,
+        Self::PowerShell,
+        Self::Cmd,
+        Self::GitBash,
+        Self::Wsl,
+    ];
 
     /// Its id in the settings (`terminal.marks`).
     pub fn id(self) -> &'static str {

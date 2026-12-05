@@ -21,11 +21,28 @@ pub fn page<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, size: (f32, f
 
 /// `.settings-section`: its title, 16 above its list.
 pub fn section(p: &Pal, title: &str, list: El) -> El {
-    col().w_full().gap(16.0).child(text(title.to_owned()).font(SECTION).color(p.text)).child(list)
+    col()
+        .w_full()
+        .gap(16.0)
+        .child(text(title.to_owned()).font(SECTION).color(p.text))
+        .child(list)
 }
 
-pub fn settings_card<'a, K: AsRef<str>, D: AsRef<str>>(p: &Pal, key: &str, items: impl IntoIterator<Item = (K, &'a str, D, El)>) -> El {
-    list(p, key, items.into_iter().map(|(k, title, description, control)| setting(p, k.as_ref(), title, description.as_ref(), control)).collect())
+pub fn settings_card<'a, K: AsRef<str>, D: AsRef<str>>(
+    p: &Pal,
+    key: &str,
+    items: impl IntoIterator<Item = (K, &'a str, D, El)>,
+) -> El {
+    list(
+        p,
+        key,
+        items
+            .into_iter()
+            .map(|(k, title, description, control)| {
+                setting(p, k.as_ref(), title, description.as_ref(), control)
+            })
+            .collect(),
+    )
 }
 
 /// `[data-component="settings-list"]`: a `layer-01` card with 8 pt corners, 20 pt in from each
@@ -34,8 +51,17 @@ pub fn settings_card<'a, K: AsRef<str>, D: AsRef<str>>(p: &Pal, key: &str, items
 pub fn list(p: &Pal, key: &str, rows: Vec<El>) -> El {
     let n = rows.len();
     rows.into_iter().enumerate().fold(
-        col().key(key.to_owned()).w_full().px(20.0).radius(8.0).fill(p.layer1).box_shadow(Pal::ring_in(p.border_muted)),
-        |l, (i, r)| l.child(r).children((i + 1 < n).then(|| rule(0.5, p.border))),
+        col()
+            .key(key.to_owned())
+            .w_full()
+            .px(20.0)
+            .radius(8.0)
+            .fill(p.layer1)
+            .box_shadow(Pal::ring_in(p.border_muted)),
+        |l, (i, r)| {
+            l.child(r)
+                .children((i + 1 < n).then(|| rule(0.5, p.border)))
+        },
     )
 }
 
@@ -46,8 +72,21 @@ pub fn setting(p: &Pal, key: &str, title: &str, description: &str, control: El) 
 
 /// A row; its control centred on the text, or at its top (`SettingsRow align="start"`). A row
 /// settings search can reveal carries its `data-action` as `setting-<key>`.
-pub fn setting_at(p: &Pal, key: &str, title: &str, description: &str, control: El, centred: bool) -> El {
-    let about = (!description.is_empty()).then(|| text(description.to_owned()).key(format!("setting-{key}-about")).font(BODY).color(p.muted).wrap());
+pub fn setting_at(
+    p: &Pal,
+    key: &str,
+    title: &str,
+    description: &str,
+    control: El,
+    centred: bool,
+) -> El {
+    let about = (!description.is_empty()).then(|| {
+        text(description.to_owned())
+            .key(format!("setting-{key}-about"))
+            .font(BODY)
+            .color(p.muted)
+            .wrap()
+    });
     setting_row(p, key, title, about, control, centred)
 }
 
@@ -81,13 +120,26 @@ pub fn setting_with(p: &Pal, key: &str, title: &str, about: El, control: El, cen
     setting_row(p, key, title, Some(about), control, centred)
 }
 
-fn setting_row(p: &Pal, key: &str, title: &str, about: Option<El>, control: El, centred: bool) -> El {
+fn setting_row(
+    p: &Pal,
+    key: &str,
+    title: &str,
+    about: Option<El>,
+    control: El,
+    centred: bool,
+) -> El {
     let copy = col()
         .grow(1.0)
         .shrink()
         .min_w(0.0)
         .gap(8.0)
-        .child(text(title.to_owned()).key("title").font(ROW_TITLE).color(p.text).wrap())
+        .child(
+            text(title.to_owned())
+                .key("title")
+                .font(ROW_TITLE)
+                .color(p.text)
+                .wrap(),
+        )
         // `margin-block: -3.5px` keeps its 20 pt lines on the title's 16 pt rhythm.
         .children(about.map(|a| a.key("about").my(-3.5)));
     if ROWS_WRAP.get() {
@@ -99,11 +151,20 @@ fn setting_row(p: &Pal, key: &str, title: &str, about: Option<El>, control: El, 
             .child(copy.w_full())
             .child(row().key("control").w_full().justify_end().child(control));
     }
-    let r = row().key(format!("setting-{key}")).w_full().gap(16.0).py(20.0);
+    let r = row()
+        .key(format!("setting-{key}"))
+        .w_full()
+        .gap(16.0)
+        .py(20.0);
     // `data-align="start"` is `align-items: flex-start` (`settings.css:819`): the control keeps
     // its own height beside a taller description rather than stretching to it.
-    let r = if centred { r.center_y() } else { r.items_start() };
-    r.child(copy).child(row().key("control").justify_end().child(control))
+    let r = if centred {
+        r.center_y()
+    } else {
+        r.items_start()
+    };
+    r.child(copy)
+        .child(row().key("control").justify_end().child(control))
 }
 
 /// `settings-row-description` text, for a description built apart.
@@ -117,7 +178,12 @@ pub fn link<H: SettingsHost + 'static>(p: &Pal, key: &str, words: &str, url: &'s
         .key(key.to_owned())
         .font(BODY)
         .color(p.accent)
-        .link(rune::Link::new(0..words.len(), url).role("link").label(words.to_owned()).hover(rune::LinkPaint::new().color(p.accent_hover)))
+        .link(
+            rune::Link::new(0..words.len(), url)
+                .role("link")
+                .label(words.to_owned())
+                .hover(rune::LinkPaint::new().color(p.accent_hover)),
+        )
         .on_link(|s: &mut H, href: &str, tx: &mut Tx| open_external(s, href, tx))
 }
 
@@ -128,15 +194,39 @@ pub(crate) fn open_external(host: &mut dyn SettingsHost, url: &str, tx: &mut Tx)
 /// Desktop's switch in a settings row (`switch.css`, compact, as the web draws it), with the 4 pt
 /// padding a row gives it, named by the row's `title` and described by `about`.
 pub fn switch(p: &Pal, key: &str, on: bool) -> El {
-    Switch::new(on).web().build(kit(p)).key(key.to_owned()).padding(4.0).labelled_by("title").described_by("about")
+    Switch::new(on)
+        .web()
+        .build(kit(p))
+        .key(key.to_owned())
+        .padding(4.0)
+        .labelled_by("title")
+        .described_by("about")
 }
 
 /// `--v2-elevation-button-neutral`: a drop and the 0.5px ring outside the button, and in dark the
 /// 0.5px lit top edge (`theme.css`).
 pub(crate) fn neutral_lift(p: &Pal) -> [Shadow; 4] {
     let (y, blur) = if p.dark { (1.0, 2.0) } else { (1.0, 1.5) };
-    let top = if p.dark { Shadow { y: -0.5, color: Color::WHITE.alpha(0.1), ..Shadow::default() } } else { Shadow::default() };
-    [Shadow { y, blur, color: p.q.neutral_shadow, ..Shadow::default() }, Pal::ring_out(p.q.neutral_ring), top, Shadow::default()]
+    let top = if p.dark {
+        Shadow {
+            y: -0.5,
+            color: Color::WHITE.alpha(0.1),
+            ..Shadow::default()
+        }
+    } else {
+        Shadow::default()
+    };
+    [
+        Shadow {
+            y,
+            blur,
+            color: p.q.neutral_shadow,
+            ..Shadow::default()
+        },
+        Pal::ring_out(p.q.neutral_ring),
+        top,
+        Shadow::default(),
+    ]
 }
 
 /// `--v2-elevation-input` (`packages/ui/src/styles/tokens/theme.css:115-117, 235-238`): identical
@@ -148,7 +238,11 @@ pub(crate) fn input_lift(p: &Pal) -> [Shadow; 4] {
     [
         Shadow::default(),
         Pal::ring_out(Color::WHITE.alpha(0x29 as f32 / 255.0)),
-        Shadow { y: -0.5, color: Color::WHITE.alpha(0x0f as f32 / 255.0), ..Shadow::default() },
+        Shadow {
+            y: -0.5,
+            color: Color::WHITE.alpha(0x0f as f32 / 255.0),
+            ..Shadow::default()
+        },
         Shadow::default(),
     ]
 }

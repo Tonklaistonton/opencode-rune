@@ -59,7 +59,11 @@ pub fn field<H: SettingsHost + 'static>(s: &H, p: &Pal, narrow: bool) -> El {
             .focus_default(p)
             .hover_group_focus()
             .on_press_tx(|s: &mut H, tx: &mut Tx| clear_and_focus(s, tx))
-            .child(icon(&ic::XMARK_SMALL, 16.0).color(p.icon_faint).group_color(p.icon))
+            .child(
+                icon(&ic::XMARK_SMALL, 16.0)
+                    .color(p.icon_faint)
+                    .group_color(p.icon),
+            )
     });
     let field = row()
         .key("settings-search")
@@ -69,13 +73,25 @@ pub fn field<H: SettingsHost + 'static>(s: &H, p: &Pal, narrow: bool) -> El {
         .gap(6.0)
         .center_y()
         .radius(6.0)
-        .fill(if lit { p.hover } else { rune::Color::TRANSPARENT })
+        .fill(if lit {
+            p.hover
+        } else {
+            rune::Color::TRANSPARENT
+        })
         .hover(p.hover);
-    let field = if q.focused { field.border(1.0, p.v2.border_focus) } else { field };
+    let field = if q.focused {
+        field.border(1.0, p.v2.border_focus)
+    } else {
+        field
+    };
     field
         // `search.css`: the page rows below inset their icons 6; the other 2 goes after the icon,
         // so the text still starts where it did.
-        .child(el().pl(6.0).pr(2.0).child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(p.icon_muted)))
+        .child(
+            el().pl(6.0)
+                .pr(2.0)
+                .child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(p.icon_muted)),
+        )
         .child(
             opencode_ui::style::field(q, if narrow { NARROW_INPUT } else { ROW })
                 .key("settings-search-input")
@@ -85,12 +101,18 @@ pub fn field<H: SettingsHost + 'static>(s: &H, p: &Pal, narrow: bool) -> El {
                 .min_w(0.0)
                 .color(p.text)
                 .placeholder(t!("settings.search.placeholder"), p.faint)
-                .placeholder_font(if narrow && !opencode_ui::style::touch_controls() { NARROW_INPUT } else { ROW })
+                .placeholder_font(if narrow && !opencode_ui::style::touch_controls() {
+                    NARROW_INPUT
+                } else {
+                    ROW
+                })
                 .caret(p.text, p.selection)
                 .selection_style(p.field_selection)
                 .label_static(t!("settings.search.placeholder"))
                 .on_edit(|s: &mut H| &mut s.settings_pages_mut().find.query)
-                .on_input_key(|s: &mut H, ev, tx| ev.key == Key::Escape && crate::settings_key(s, ev, tx))
+                .on_input_key(|s: &mut H, ev, tx| {
+                    ev.key == Key::Escape && crate::settings_key(s, ev, tx)
+                })
                 .on_submit(|s: &mut H, tx: &mut Tx| submit_search(s, tx))
                 .on_input_change(|s: &mut H, tx: &mut Tx| input_changed(s, tx)),
         )
@@ -110,8 +132,17 @@ pub fn results<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
             .child(pages::no_results(p, "settings-search-empty", &query));
     }
     let active = active_index(&list, s.settings_pages().find.highlighted.as_deref());
-    let active_fill = if p.dark { rune::Color::WHITE.alpha(0.10) } else { p.hover };
-    let mut body = col().key("settings-results-list").w_full().pt(6.0).px(6.0).pb(8.0);
+    let active_fill = if p.dark {
+        rune::Color::WHITE.alpha(0.10)
+    } else {
+        p.hover
+    };
+    let mut body = col()
+        .key("settings-results-list")
+        .w_full()
+        .pt(6.0)
+        .px(6.0)
+        .pb(8.0);
     let mut at = 0;
     let groups: Vec<&'static str> = list.iter().map(category).fold(Vec::new(), |mut v, c| {
         if !v.contains(&c) {
@@ -153,7 +184,9 @@ pub fn results<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
                 .gap(8.0)
                 .center_y()
                 .radius(6.0)
-                .on_hover_change(move |s: &mut H, inside, tx: &mut Tx| hover_result(s, &id, inside, tx))
+                .on_hover_change(move |s: &mut H, inside, tx: &mut Tx| {
+                    hover_result(s, &id, inside, tx)
+                })
                 .on_press_tx(move |s: &mut H, tx: &mut Tx| open(s, &entry, tx));
             if !e.where_.is_empty() {
                 r = r.help(e.where_.clone());
@@ -170,7 +203,14 @@ pub fn results<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
             }
             r = r.child(highlight(p, &e.title, &query));
             if e.where_ != e.title && !(e.entity && e.project.is_some()) {
-                r = r.child(text(e.where_.clone()).font(ROW).color(p.muted).shrink().min_w(0.0).truncate());
+                r = r.child(
+                    text(e.where_.clone())
+                        .font(ROW)
+                        .color(p.muted)
+                        .shrink()
+                        .min_w(0.0)
+                        .truncate(),
+                );
             }
             section = section.child(r);
             at += 1;
@@ -184,7 +224,12 @@ pub fn results<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
             .pt(4.0)
             .px(18.0)
             .pb(12.0)
-            .child(text(t!("settings.search.refine")).font(ROW).color(p.muted).wrap())
+            .child(
+                text(t!("settings.search.refine"))
+                    .font(ROW)
+                    .color(p.muted)
+                    .wrap(),
+            )
     });
     col()
         .key("settings-results")
@@ -193,14 +238,27 @@ pub fn results<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
         .child(
             opencode_ui::scroller::scroller("settings-results-scroll")
                 .bar(opencode_ui::scroller::Bar::MenuScroll)
-                .build::<H>(p, col().w_full().shrink().min_h(0.0).clip_fade(0.0, 0.0, 0.0, 24.0), body),
+                .build::<H>(
+                    p,
+                    col()
+                        .w_full()
+                        .shrink()
+                        .min_h(0.0)
+                        .clip_fade(0.0, 0.0, 0.0, 24.0),
+                    body,
+                ),
         )
         .children(footer)
 }
 
 /// A title with the query's first match in the accent (`SearchHighlight`).
 fn highlight(p: &Pal, title: &str, query: &str) -> El {
-    let t = text(title.to_owned()).font(ROW).color(p.text).truncate().shrink().min_w(0.0);
+    let t = text(title.to_owned())
+        .font(ROW)
+        .color(p.text)
+        .truncate()
+        .shrink()
+        .min_w(0.0);
     let fold = rune_kit::search::Fold::for_language(opencode_i18n::locale().tag());
     match fold.find(title, query.trim()).first() {
         Some(r) => t.spans(vec![rune::Span::new(r.start, r.end).color(p.accent)]),

@@ -9,17 +9,17 @@
 use std::sync::OnceLock;
 
 use opencode_kit::integration::{Integration, McpServer};
+use opencode_kit::model::Model;
 use opencode_kit::model::{Project, SessionInfo};
 use opencode_kit::servers::ServerKey;
+use opencode_kit::wire_error::WireError;
 use opencode_servers::ServerConn;
 use opencode_servers::health::Health;
 use opencode_servers::settings::Availability;
-use opencode_kit::wire_error::WireError;
 use opencode_ui::keymap::Section as KeymapSection;
+use opencode_ui::palette::Pal;
 use rune::{Chord, El, Icon, Tx, el, icon};
 use rune_theme_opencode::icons as ic;
-use opencode_ui::palette::Pal;
-use opencode_kit::model::Model;
 
 use crate::Settings;
 use crate::jobs::SettingsJob;
@@ -47,11 +47,15 @@ pub fn configure(config: SettingsConfig) {
 }
 
 pub fn build_channel() -> &'static str {
-    CONFIG.get().map_or(DEFAULT_CONFIG.build_channel, |c| c.build_channel)
+    CONFIG
+        .get()
+        .map_or(DEFAULT_CONFIG.build_channel, |c| c.build_channel)
 }
 
 pub fn build_version() -> &'static str {
-    CONFIG.get().map_or(DEFAULT_CONFIG.build_version, |c| c.build_version)
+    CONFIG
+        .get()
+        .map_or(DEFAULT_CONFIG.build_version, |c| c.build_version)
 }
 
 /// One connected or available provider row in Settings › Providers.
@@ -180,7 +184,9 @@ impl Default for AboutInfo {
 }
 
 /// Object-safe host boundary for the Settings screen, preferences, search, and all built-in pages.
-pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback + opencode_kernel::AppOverlays {
+pub trait SettingsHost:
+    opencode_kernel::AppEnv + opencode_kernel::AppFeedback + opencode_kernel::AppOverlays
+{
     fn settings(&self) -> &Settings;
     fn settings_mut(&mut self) -> &mut Settings;
     fn settings_open(&self) -> bool;
@@ -240,7 +246,9 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
         let before = self.settings().to_json();
         match value {
             Some(on) => {
-                self.settings_mut().project_auto_accept.insert(project_id.to_owned(), on);
+                self.settings_mut()
+                    .project_auto_accept
+                    .insert(project_id.to_owned(), on);
             }
             None => {
                 self.settings_mut().project_auto_accept.remove(project_id);
@@ -269,7 +277,9 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn set_theme(&mut self, id: &str, tx: &mut Tx) {
         tx.instant();
         let all = opencode_ui::themes::all();
-        let resolved = all.get(opencode_ui::themes::index(id)).map_or_else(|| opencode_ui::themes::DEFAULT.to_owned(), |t| t.id.clone());
+        let resolved = all
+            .get(opencode_ui::themes::index(id))
+            .map_or_else(|| opencode_ui::themes::DEFAULT.to_owned(), |t| t.id.clone());
         opencode_ui::themes::set_active(&resolved);
         let before = self.settings().to_json();
         self.settings_mut().theme = resolved;
@@ -456,7 +466,9 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     }
     fn project_avatar_image(&self, p: &Pal, project: &Project, size: f32) -> El {
         let _ = project;
-        el().size(size, size).center().child(icon(&ic::FOLDER, 16.0).color(p.icon_muted))
+        el().size(size, size)
+            .center()
+            .child(icon(&ic::FOLDER, 16.0).color(p.icon_muted))
     }
     fn reveal_label(&self) -> &'static str {
         if cfg!(target_os = "macos") {
